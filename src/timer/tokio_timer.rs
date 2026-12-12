@@ -8,14 +8,12 @@
 // qubit-style: allow coverage-cfg
 //! Defines a timer driven by Tokio's time driver.
 
+#[cfg(coverage)]
+use std::cell::Cell;
 use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
 use std::sync::Arc;
 use std::sync::OnceLock;
-#[cfg(coverage)]
-use std::sync::atomic::AtomicBool;
-#[cfg(coverage)]
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use tokio::runtime::Handle;
@@ -35,21 +33,23 @@ use crate::timer::internal::tokio_runtime_liveness_registry::TokioRuntimeLivenes
 use crate::timer::internal::tokio_timer_future::TokioTimerFuture;
 
 #[cfg(coverage)]
-static PANIC_NEXT_SLEEP_POLL: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    static PANIC_NEXT_SLEEP_POLL: Cell<bool> = const { Cell::new(false) };
+}
 
-/// Makes the next Tokio Timer sleep poll panic deterministically.
+/// Makes the next Tokio timer sleep poll on the current thread panic.
 ///
 /// This coverage-only hook exercises the defensive path for an unexpected
 /// Tokio sleep panic after the shared liveness check.
 #[cfg(coverage)]
 pub fn panic_next_tokio_timer_sleep_poll() {
-    PANIC_NEXT_SLEEP_POLL.store(true, Ordering::Release);
+    PANIC_NEXT_SLEEP_POLL.set(true);
 }
 
-/// Takes the coverage-only sleep-poll panic request.
+/// Takes the current thread's coverage-only sleep-poll panic request.
 #[cfg(coverage)]
 pub(crate) fn take_tokio_timer_sleep_poll_panic() -> bool {
-    PANIC_NEXT_SLEEP_POLL.swap(false, Ordering::AcqRel)
+    PANIC_NEXT_SLEEP_POLL.replace(false)
 }
 
 /// An asynchronous timer backed by one Tokio runtime time driver.
