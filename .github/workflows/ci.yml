@@ -19,24 +19,26 @@ concurrency:
 
 jobs:
   rust-ci:
-    permissions:
-      contents: read
-      pull-requests: write
-      pages: write
-      id-token: write
-    uses: qubit-ltd/rs-infra-ci/.github/workflows/github-ci.yml@main
-
-  atomic-loom:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     env:
-      RS_ATOMIC_REVISION: 2cc8150f019ba8827ece1d88327a8aa46af84f12
+      RS_ATOMIC_REVISION: 9c80dce7ef1b45f98936896b8347572810060497
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
         with:
           toolchain: 1.100.1
+          components: rust-src, clippy, llvm-tools-preview
+      - name: Install project Clippy toolchain
+        run: rustup toolchain install nightly-2026-12-12 --profile minimal --component clippy
+      - name: Prepare shared Cargo target
+        shell: bash
+        run: |
+          target="$RUNNER_TEMP/cargo-target"
+          mkdir -p "$target"
+          echo "CARGO_TARGET_DIR=$target" >> "$GITHUB_ENV"
+          echo 'RS_INFRA_REUSE_CARGO_TARGET_DIR=1' >> "$GITHUB_ENV"
       - name: Check out atomic source
         shell: bash
         run: |
@@ -48,7 +50,13 @@ jobs:
           test "$(git -C ../rs-atomic rev-parse HEAD)" = "$RS_ATOMIC_REVISION"
           test -f ../rs-atomic/Cargo.toml
           test -f ../rs-atomic/loom/Cargo.toml
-      - name: Run Loom models
+      - name: Install cargo-llvm-cov
+        run: cargo +1.100.1 install cargo-llvm-cov --version 0.9.4 --locked
+      - name: Check centralized infrastructure snapshot
+        run: ./update-infra.sh --check
+      - name: Check dependency baseline
+        run: ./.infra/bin/dependency-update.sh --check
+      - name: Run independent CI task plan
         env:
-          RUSTFLAGS: --cfg loom
-        run: cargo +1.100.1 test --locked --features loom-model loom
+          RS_INFRA_REUSE_CARGO_TARGET_DIR: "1"
+        run: ./.infra/bin/ci-check.sh --only=style,clippy,coverage-cfg-clippy,verify,strict-doc,readme,release-build,feature-matrix,loom,coverage,audit
