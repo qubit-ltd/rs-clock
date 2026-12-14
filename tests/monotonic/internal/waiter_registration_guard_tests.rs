@@ -6,10 +6,9 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use std::future::Future;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
@@ -25,7 +24,7 @@ struct WakeCounter(AtomicUsize);
 
 impl Wake for WakeCounter {
     fn wake(self: Arc<Self>) {
-        self.0.fetch_add(1, Ordering::Relaxed);
+        self.0.relaxed().fetch_inc();
     }
 }
 
@@ -56,7 +55,7 @@ fn test_waiter_registration_guard_rolls_back_after_observer_waker_panics() {
     }));
 
     assert!(result.is_err());
-    assert_eq!(1, wake_counter.0.load(Ordering::Relaxed));
+    assert_eq!(1, wake_counter.0.load_relaxed());
     assert_eq!(0, clock.pending_waiters());
     assert_eq!(Poll::Ready(()), panic_observer.as_mut().poll(&mut panic_context));
     assert_eq!(Poll::Ready(()), counting_observer.as_mut().poll(&mut counting_context),);

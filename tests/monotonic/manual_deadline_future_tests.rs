@@ -6,14 +6,13 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use std::future::Future;
 use std::pin::pin;
+use std::sync::mpsc::sync_channel;
+use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
 use std::sync::Weak;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
-use std::sync::mpsc::SyncSender;
-use std::sync::mpsc::sync_channel;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
@@ -32,7 +31,7 @@ struct WakeCounter {
 
 impl Wake for WakeCounter {
     fn wake(self: Arc<Self>) {
-        self.wakes.fetch_add(1, Ordering::SeqCst);
+        self.wakes.seq_cst().fetch_inc();
     }
 }
 
@@ -144,7 +143,7 @@ fn test_manual_deadline_future_wakes_when_deadline_registers() {
         .after(Duration::from_secs(2))
         .expect("wake-triggering deadline should register");
 
-    assert_eq!(1, wake_counter.wakes.load(Ordering::SeqCst));
+    assert_eq!(1, wake_counter.wakes.load_seq_cst());
     assert!(observer.as_mut().poll(&mut context).is_ready());
 }
 
@@ -158,7 +157,7 @@ fn test_manual_deadline_future_reuses_registered_waker() {
 
     assert_eq!(Poll::Pending, observer.as_mut().poll(&mut context));
     assert_eq!(Poll::Pending, observer.as_mut().poll(&mut context));
-    assert_eq!(0, wake_counter.wakes.load(Ordering::SeqCst));
+    assert_eq!(0, wake_counter.wakes.load_seq_cst());
 }
 
 #[test]
@@ -223,5 +222,5 @@ fn test_manual_deadline_future_unregisters_on_drop() {
         .after(Duration::from_secs(2))
         .expect("post-drop deadline should register");
 
-    assert_eq!(0, wake_counter.wakes.load(Ordering::SeqCst));
+    assert_eq!(0, wake_counter.wakes.load_seq_cst());
 }

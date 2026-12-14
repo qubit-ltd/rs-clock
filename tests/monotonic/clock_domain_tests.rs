@@ -25,6 +25,19 @@ fn test_clock_domain_new_creates_distinct_domains() {
 }
 
 #[test]
+fn test_clock_domain_new_creates_distinct_domains_concurrently() {
+    let workers: Vec<_> = (0..4)
+        .map(|_| std::thread::spawn(|| (0..64).map(|_| ClockDomain::new()).collect::<Vec<_>>()))
+        .collect();
+
+    let domains: HashSet<_> = workers
+        .into_iter()
+        .flat_map(|worker| worker.join().expect("clock domain allocator should finish"))
+        .collect();
+    assert_eq!(256, domains.len());
+}
+
+#[test]
 fn test_clock_domain_supports_hash_collections() {
     let first = ClockDomain::new();
     let second = ClockDomain::new();

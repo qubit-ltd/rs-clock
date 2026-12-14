@@ -6,14 +6,13 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use std::future::Future;
 use std::pin::pin;
+use std::sync::mpsc::sync_channel;
+use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
 use std::sync::Weak;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
-use std::sync::mpsc::SyncSender;
-use std::sync::mpsc::sync_channel;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
@@ -33,7 +32,7 @@ struct WakeCounter {
 
 impl Wake for WakeCounter {
     fn wake(self: Arc<Self>) {
-        self.wakes.fetch_add(1, Ordering::SeqCst);
+        self.wakes.seq_cst().fetch_inc();
     }
 }
 
@@ -118,7 +117,7 @@ fn test_manual_waiter_future_observes_blocking_adapter_registration() {
         .expect("short manual advance should succeed");
     worker.join().expect("blocking waiter should finish");
 
-    assert_eq!(1, wake_counter.wakes.load(Ordering::SeqCst));
+    assert_eq!(1, wake_counter.wakes.load_seq_cst());
     assert_eq!(Poll::Ready(()), waiter.as_mut().poll(&mut context));
 }
 
@@ -136,7 +135,7 @@ fn test_manual_waiter_future_wakes_when_expected_waiter_registers() {
         .after(Duration::from_secs(1))
         .expect("timer deadline should register");
 
-    assert_eq!(1, wake_counter.wakes.load(Ordering::SeqCst));
+    assert_eq!(1, wake_counter.wakes.load_seq_cst());
     assert_eq!(Poll::Ready(()), waiter.as_mut().poll(&mut context));
     drop(sleep);
 }
@@ -159,8 +158,8 @@ fn test_manual_waiter_future_replaces_registered_waker() {
         .after(Duration::from_secs(1))
         .expect("timer deadline should register");
 
-    assert_eq!(0, first_counter.wakes.load(Ordering::SeqCst));
-    assert_eq!(1, second_counter.wakes.load(Ordering::SeqCst));
+    assert_eq!(0, first_counter.wakes.load_seq_cst());
+    assert_eq!(1, second_counter.wakes.load_seq_cst());
     assert_eq!(Poll::Ready(()), waiter.as_mut().poll(&mut second_context));
     drop(sleep);
 }
@@ -206,7 +205,7 @@ fn test_manual_waiter_future_reuses_registered_waker() {
 
     assert_eq!(Poll::Pending, waiter.as_mut().poll(&mut context));
     assert_eq!(Poll::Pending, waiter.as_mut().poll(&mut context));
-    assert_eq!(0, wake_counter.wakes.load(Ordering::SeqCst));
+    assert_eq!(0, wake_counter.wakes.load_seq_cst());
 }
 
 #[test]
@@ -224,7 +223,7 @@ fn test_manual_waiter_future_unregisters_on_drop() {
         .after(Duration::from_secs(1))
         .expect("timer deadline should register");
 
-    assert_eq!(0, wake_counter.wakes.load(Ordering::SeqCst));
+    assert_eq!(0, wake_counter.wakes.load_seq_cst());
     drop(sleep);
 }
 
@@ -266,7 +265,7 @@ fn test_manual_waiter_future_latches_reached_count_before_waiter_drops() {
         .expect("timer deadline should register");
     drop(sleep);
 
-    assert_eq!(1, wake_counter.wakes.load(Ordering::SeqCst));
+    assert_eq!(1, wake_counter.wakes.load_seq_cst());
     assert_eq!(Poll::Ready(()), waiter.as_mut().poll(&mut context));
 }
 
@@ -289,7 +288,7 @@ fn test_blocking_adapter_registration_cleans_up_after_observer_waker_panics() {
     }));
 
     assert!(result.is_err());
-    assert_eq!(1, wake_counter.wakes.load(Ordering::SeqCst));
+    assert_eq!(1, wake_counter.wakes.load_seq_cst());
     assert_eq!(0, clock.pending_waiters());
     assert_eq!(Poll::Ready(()), panic_observer.as_mut().poll(&mut panic_context),);
     assert_eq!(Poll::Ready(()), counting_observer.as_mut().poll(&mut counting_context),);
