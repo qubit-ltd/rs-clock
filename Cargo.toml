@@ -1,13 +1,12 @@
 [package]
 name = "qubit-clock"
-version = "0.13.8"
+version = "0.14.0"
 edition = "2024"
 rust-version = "1.100.1"
 authors = ["Haixing Hu <starfish.hu@gmail.com>"]
 license = "Apache-2.0"
 repository = "https://github.com/qubit-ltd/rs-clock"
 description = "Injectable wall and monotonic clocks with deterministic timers"
-homepage = "https://github.com/qubit-ltd/rs-clock"
 documentation = "https://docs.rs/qubit-clock"
 readme = "README.md"
 keywords = ["clock", "time", "monotonic", "mock", "testing"]
@@ -67,7 +66,7 @@ loom = { version = "^0.7", optional = true }
 thiserror = "^2.0"
 tokio = { version = "^1.54", optional = true, features = ["rt", "sync", "time"] }
 pin-project-lite = { version = "^0.2", optional = true }
-qubit-collections = "^0.2"
+qubit-collections = "^0.3"
 qubit-atomic = { version = "0.19", path = "../rs-atomic" }
 
 [dev-dependencies]
@@ -81,3 +80,6 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)', 'cfg(loom)', 'cfg(tokio_unstable)'] }
+
+[lints.cargo]
+unused_dependencies = "allow"
