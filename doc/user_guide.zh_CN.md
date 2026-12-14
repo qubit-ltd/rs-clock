@@ -210,7 +210,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Future，不需要时间驱动。丢弃挂起的 Future 会取消本次等待。
 
 Tokio `Sleep` 的调度粒度为毫秒级，不适合高分辨率计时。`TokioTimer` 会保留完整的
-逻辑 `Duration`，但 Future 的实际完成时机仍受该粒度和平台调度延迟影响。
+逻辑 `Duration`，但 Future 的实际完成时机仍受该粒度和平台调度延迟影响。登记时已经
+到达的截止时间会立即完成；否则 Future 可能在逻辑截止时间与向上取整后的原生毫秒
+时刻之间继续挂起。登记时就会固定截止时间，不会等到 Future 首次轮询时才开始计时。
 
 Tokio 当前没有公开 API 可查询 `Handle` 是否带有时间驱动；它会在创建未来的
 `Sleep` 时通过 panic 报告未启用状态。允许栈展开时，`TokioTimer` 通过

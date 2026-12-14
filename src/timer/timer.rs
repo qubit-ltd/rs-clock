@@ -25,6 +25,12 @@ use crate::TimerFuture;
 /// enrollment with its native scheduler until the future is polled. Dropping an
 /// incomplete future cancels the outstanding notification.
 ///
+/// Backend scheduling precision may be coarser than the logical deadline. For
+/// example, `TokioTimer` schedules at millisecond
+/// granularity, so its future may remain pending between the logical deadline
+/// and the rounded native tick. A deadline already reached at registration is
+/// represented by an immediately ready future.
+///
 /// Every call to [`clock()`](Self::clock) on one Timer must report the same
 /// clock domain for the Timer's lifetime. Implementations must reject deadlines
 /// from a different domain with [`TimeError::ClockDomainMismatch`].

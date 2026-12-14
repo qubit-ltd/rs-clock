@@ -67,6 +67,9 @@ pub(crate) fn take_tokio_timer_sleep_poll_panic() -> bool {
 /// Logical deadlines preserve the full [`Duration`], but Tokio drives pending
 /// sleeps with millisecond-level scheduling granularity. This timer is not for
 /// high-resolution timing, and platform scheduling may add further delay.
+/// An already-expired deadline completes immediately; otherwise the future
+/// may remain pending between its logical deadline and the rounded native
+/// millisecond tick.
 ///
 /// # Examples
 ///
@@ -238,6 +241,12 @@ impl TokioTimer {
         if deadline <= now {
             return Ok(Box::pin(std::future::ready(Ok(()))));
         }
+        // Tokio rounds future deadlines up to millisecond ticks by adding
+        // 999999ns during the first sleep poll. Reject deadlines whose rounded
+        // instant would overflow before returning a future that can panic.
+        deadline
+            .checked_add(Duration::from_nanos(999_999))
+            .ok_or(TimeError::InstantOverflow)?;
         // Tokio 1.52 exposes no public query for whether a Handle has a time
         // driver. Catching the constructor panic preserves a typed error in
         // unwind builds, but the process panic hook runs first and panic=abort

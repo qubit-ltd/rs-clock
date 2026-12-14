@@ -238,7 +238,10 @@ time driver. Dropping a pending future cancels that wait.
 Tokio `Sleep` uses millisecond-level scheduling granularity rather than
 high-resolution timing. `TokioTimer` preserves the full logical `Duration`,
 but completion timing inherits that granularity and any additional platform
-scheduling delay.
+scheduling delay. Deadlines already expired when registered complete
+immediately. A future can remain pending between its logical deadline and the
+rounded native millisecond tick; registration still fixes the deadline before
+the future is first polled.
 
 Tokio currently provides no public `Handle` capability query for the time
 driver. It reports a disabled driver by panicking during future-sleep creation.
