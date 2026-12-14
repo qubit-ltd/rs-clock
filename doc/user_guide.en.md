@@ -239,9 +239,13 @@ Tokio `Sleep` uses millisecond-level scheduling granularity rather than
 high-resolution timing. `TokioTimer` preserves the full logical `Duration`,
 but completion timing inherits that granularity and any additional platform
 scheduling delay. Deadlines already expired when registered complete
-immediately. A future can remain pending between its logical deadline and the
-rounded native millisecond tick; registration still fixes the deadline before
-the future is first polled.
+immediately without a time driver. Registration fixes the logical deadline
+before the future is first polled. Tokio rounds the native sleep deadline at
+first poll using that fixed deadline; it does not restart the requested
+duration. A future can remain pending between its logical deadline and the
+rounded native millisecond tick. Native instant conversion and Tokio's
+additional first-poll rounding margin can each fail with
+`TimeError::InstantOverflow` at registration.
 
 Tokio currently provides no public `Handle` capability query for the time
 driver. It reports a disabled driver by panicking during future-sleep creation.

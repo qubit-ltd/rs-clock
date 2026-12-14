@@ -10,10 +10,10 @@
 use std::sync::Arc;
 
 use tokio::spawn;
-use tokio::sync::futures::OwnedNotified;
 use tokio::sync::oneshot;
 
 use crate::timer::internal::tokio_runtime_shutdown_guard::TokioRuntimeShutdownGuard;
+use crate::timer::internal::tokio_runtime_shutdown_registration::TokioRuntimeShutdownRegistration;
 use crate::timer::internal::tokio_runtime_shutdown_state::TokioRuntimeShutdownState;
 
 /// Runtime-liveness sentinel shared by timers retaining one runtime.
@@ -70,13 +70,13 @@ impl TokioRuntimeLiveness {
         self.shutdown.is_shutdown()
     }
 
-    /// Creates an owned notification for retained-runtime shutdown.
+    /// Creates a cancellable shutdown registration for one timer future.
     ///
     /// # Returns
     ///
-    /// A future that becomes ready after the sentinel guard publishes shutdown.
+    /// A registration that can be replaced, cancelled, and woken on shutdown.
     #[inline]
-    pub(crate) fn shutdown_notification(&self) -> OwnedNotified {
-        self.shutdown.notification()
+    pub(crate) fn shutdown_registration(&self) -> TokioRuntimeShutdownRegistration {
+        TokioRuntimeShutdownRegistration::new(Arc::clone(&self.shutdown))
     }
 }

@@ -126,8 +126,8 @@ async fn test_tokio_timer_after_reports_duration_overflow() {
 }
 
 /// Verifies that Tokio's deadline rounding headroom is checked at registration.
-#[tokio::test]
-async fn test_tokio_timer_rejects_deadlines_that_overflow_on_first_poll() {
+#[tokio::test(start_paused = true)]
+async fn test_tokio_timer_rejects_rounding_overflow_at_registration() {
     let timer = TokioTimer::current();
     let clock = timer.clock();
     let native_now = tokio::time::Instant::now();
@@ -145,25 +145,39 @@ async fn test_tokio_timer_rejects_deadlines_that_overflow_on_first_poll() {
     }
     let native_max = Duration::new((low / 1_000_000_000) as u64, (low % 1_000_000_000) as u32);
     let unsafe_offset = native_max - Duration::from_nanos(999_998);
+    assert!(native_now.checked_add(unsafe_offset).is_some());
+    assert!(
+        native_now
+            .checked_add(unsafe_offset + Duration::from_nanos(999_999))
+            .is_none()
+    );
     let unsafe_deadline = MonotonicInstant::new(clock_now.domain(), clock_now.elapsed_since_origin() + unsafe_offset);
 
     assert!(matches!(timer.at(unsafe_deadline), Err(TimeError::InstantOverflow)));
     assert!(matches!(timer.after(unsafe_offset), Err(TimeError::InstantOverflow)));
-    assert!(timer.after(native_max - Duration::from_millis(2)).is_ok());
+    let safe_offset = native_max - Duration::from_nanos(999_999);
+    assert!(
+        native_now
+            .checked_add(safe_offset + Duration::from_nanos(999_999))
+            .is_some()
+    );
+    let safe_deadline = MonotonicInstant::new(clock_now.domain(), clock_now.elapsed_since_origin() + safe_offset);
+    assert!(timer.at(safe_deadline).is_ok());
+    assert!(timer.after(safe_offset).is_ok());
 }
 
-/// Verifies the distinct Tokio millisecond cap and its first over-cap duration.
+/// Verifies very large representable durations remain pending before expiry.
 #[tokio::test]
-async fn test_tokio_timer_millisecond_cap_and_cap_plus_one_millisecond_remain_pending() {
+async fn test_tokio_timer_large_duration_remains_pending() {
     let timer = TokioTimer::current();
     let cap = Duration::from_millis(i64::MAX as u64);
-    let mut at_cap = timer.after(cap).expect("Tokio millisecond cap should register");
-    let mut above_cap = timer
+    let mut at_large_duration = timer.after(cap).expect("large duration should register");
+    let mut above_large_duration = timer
         .after(cap + Duration::from_millis(1))
-        .expect("one millisecond above Tokio cap should register");
+        .expect("slightly larger duration should register");
 
-    assert!(matches!(poll_once(at_cap.as_mut()), Poll::Pending));
-    assert!(matches!(poll_once(above_cap.as_mut()), Poll::Pending));
+    assert!(matches!(poll_once(at_large_duration.as_mut()), Poll::Pending));
+    assert!(matches!(poll_once(above_large_duration.as_mut()), Poll::Pending));
 }
 
 /// Verifies that fallible timer construction reports a missing runtime.

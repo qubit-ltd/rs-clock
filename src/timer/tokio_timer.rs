@@ -69,7 +69,11 @@ pub(crate) fn take_tokio_timer_sleep_poll_panic() -> bool {
 /// high-resolution timing, and platform scheduling may add further delay.
 /// An already-expired deadline completes immediately; otherwise the future
 /// may remain pending between its logical deadline and the rounded native
-/// millisecond tick.
+/// millisecond tick. The logical deadline is fixed by `at` or `after` before
+/// the future is returned. Tokio rounds the native deadline when that future
+/// is first polled, but this does not restart or extend the logical duration.
+/// A deadline already due when `at` or `after` registers completes immediately
+/// without requiring a Tokio time driver.
 ///
 /// # Examples
 ///
@@ -293,7 +297,9 @@ impl Timer for TokioTimer {
     ///
     /// # Errors
     ///
-    /// Returns a domain mismatch or instant overflow before runtime access.
+    /// Returns a domain mismatch or native instant overflow before runtime
+    /// access. A future deadline also returns [`TimeError::InstantOverflow`]
+    /// when Tokio's first-poll millisecond rounding margin cannot be added.
     /// Returns [`TimerUnavailableError::TimeDriverDisabled`] when a future
     /// deadline requires a time driver that the retained runtime did not
     /// enable. Reached deadlines do not require a time driver.
@@ -320,9 +326,10 @@ impl Timer for TokioTimer {
     ///
     /// # Errors
     ///
-    /// Returns [`TimeError::InstantOverflow`] when the relative deadline cannot
-    /// be represented, or [`TimerUnavailableError::TimeDriverDisabled`] when a
-    /// nonzero future deadline requires a disabled time driver.
+    /// Returns [`TimeError::InstantOverflow`] when native relative deadline
+    /// conversion fails or when the first-poll millisecond rounding margin
+    /// cannot be added. Returns [`TimerUnavailableError::TimeDriverDisabled`]
+    /// when a nonzero future deadline requires a disabled time driver.
     /// In unwind builds Tokio's panic hook may observe this disabled-driver
     /// condition before it is converted into the structured error. In
     /// `panic = "abort"` builds Tokio aborts before conversion is possible.

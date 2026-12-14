@@ -23,6 +23,10 @@ pub(crate) mod tokio_runtime_liveness_registry;
 #[cfg(feature = "tokio")]
 pub(crate) mod tokio_runtime_shutdown_guard;
 #[cfg(feature = "tokio")]
+pub(crate) mod tokio_runtime_shutdown_registration;
+#[cfg(feature = "tokio")]
+pub(crate) mod tokio_runtime_shutdown_registrations;
+#[cfg(feature = "tokio")]
 pub(crate) mod tokio_runtime_shutdown_state;
 #[cfg(feature = "tokio")]
 pub(crate) mod tokio_timer_future;

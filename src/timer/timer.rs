@@ -19,11 +19,13 @@ use crate::TimerFuture;
 ///
 /// Calling [`at()`](Self::at) or [`after()`](Self::after) fixes the logical
 /// deadline and cancellation ownership before returning. The returned future
-/// waits for that fixed deadline. If the deadline is reached before the first
-/// poll, that first poll returns ready. As with every [`Future`], callers must
-/// not poll it again after it first returns ready. A backend may defer
-/// enrollment with its native scheduler until the future is polled. Dropping an
-/// incomplete future cancels the outstanding notification.
+/// waits for that fixed deadline. Tokio may first register its rounded native
+/// deadline on the future's first poll; that registration still uses the
+/// deadline fixed by `at` or `after`. If the logical deadline is already due
+/// at registration, the first poll returns ready. As with every [`Future`],
+/// callers must not poll it again after it first returns ready. A backend may
+/// defer enrollment with its native scheduler until the future is polled.
+/// Dropping an incomplete future cancels the outstanding notification.
 ///
 /// Backend scheduling precision may be coarser than the logical deadline. For
 /// example, `TokioTimer` schedules at millisecond

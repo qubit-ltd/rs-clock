@@ -18,12 +18,12 @@ use std::task::Context;
 use std::task::Poll;
 
 use pin_project_lite::pin_project;
-use tokio::sync::futures::OwnedNotified;
 use tokio::time::Sleep;
 
 use crate::TimeError;
 use crate::TimerUnavailableError;
 use crate::timer::internal::tokio_runtime_liveness::TokioRuntimeLiveness;
+use crate::timer::internal::tokio_runtime_shutdown_registration::TokioRuntimeShutdownRegistration;
 #[cfg(coverage)]
 use crate::timer::tokio_timer::take_tokio_timer_sleep_poll_panic;
 
@@ -34,9 +34,8 @@ pin_project! {
         // Native Tokio deadline future polled after checking shutdown.
         #[pin]
         sleep: Sleep,
-        // Shutdown notification owned by this deadline.
-        #[pin]
-        shutdown: OwnedNotified,
+        // Cancellable task registration for shutdown fanout.
+        shutdown: TokioRuntimeShutdownRegistration,
         // Shared state used for race-free shutdown checks.
         liveness: Arc<TokioRuntimeLiveness>,
     }
@@ -55,7 +54,7 @@ impl TokioTimerFuture {
     /// A future that waits for the deadline or runtime shutdown.
     #[inline]
     pub(crate) fn new(sleep: Sleep, liveness: Arc<TokioRuntimeLiveness>) -> Self {
-        let shutdown = liveness.shutdown_notification();
+        let shutdown = liveness.shutdown_registration();
         Self {
             sleep,
             shutdown,
@@ -84,7 +83,7 @@ impl Future for TokioTimerFuture {
     /// closes.
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
         let mut this = self.project();
-        if this.liveness.is_shutdown() || this.shutdown.as_mut().poll(context).is_ready() {
+        if this.liveness.is_shutdown() || this.shutdown.poll(context.waker()) {
             return runtime_shutdown();
         }
         match catch_unwind(AssertUnwindSafe(|| {
