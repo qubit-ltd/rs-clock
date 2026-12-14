@@ -8,11 +8,10 @@
 
 use std::future::pending;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_clock::BlockingSleeper;
 use qubit_clock::ManualMonotonicClock;
 use qubit_clock::MonotonicClock;
@@ -29,12 +28,12 @@ fn test_retry_exponential_backoff_uses_no_real_delay() {
     let delays = [1_u64, 2, 4, 8];
     let worker = thread::spawn(move || {
         for seconds in delays {
-            worker_attempts.fetch_add(1, Ordering::SeqCst);
+            worker_attempts.seq_cst().fetch_inc();
             worker_sleeper
                 .sleep_for(Duration::from_secs(seconds))
                 .expect("manual retry delay should complete");
         }
-        worker_attempts.fetch_add(1, Ordering::SeqCst);
+        worker_attempts.seq_cst().fetch_inc();
     });
 
     for (index, seconds) in delays.into_iter().enumerate() {
@@ -43,7 +42,7 @@ fn test_retry_exponential_backoff_uses_no_real_delay() {
             .checked_add(Duration::from_secs(seconds))
             .expect("retry deadline should be representable");
         wait_for_blocking_deadline(&clock, expected_deadline);
-        assert_eq!(index + 1, attempts.load(Ordering::SeqCst));
+        assert_eq!(index + 1, attempts.load_seq_cst());
         assert_eq!(
             Some(expected_deadline),
             clock.advance_to_next_deadline(),
@@ -52,7 +51,7 @@ fn test_retry_exponential_backoff_uses_no_real_delay() {
     }
 
     worker.join().expect("retry worker should not panic");
-    assert_eq!(5, attempts.load(Ordering::SeqCst));
+    assert_eq!(5, attempts.load_seq_cst());
 }
 
 /// Waits until the retry worker registers the expected blocking deadline.

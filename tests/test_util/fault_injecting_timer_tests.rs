@@ -7,13 +7,12 @@
 // =============================================================================
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Waker;
 use std::time::Duration;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_clock::ManualMonotonicClock;
 use qubit_clock::MonotonicClock;
 use qubit_clock::TimeError;
@@ -92,7 +91,7 @@ fn test_fault_injecting_timer_rejects_foreign_domain_first() {
     let factory_calls = Arc::new(AtomicUsize::new(0));
     let observed_calls = Arc::clone(&factory_calls);
     let timer = FaultInjectingTimer::new(TimerFailurePoint::Registration, move || {
-        observed_calls.fetch_add(1, Ordering::Relaxed);
+        observed_calls.relaxed().fetch_inc();
         TimeError::TimerUnavailable {
             source: TimerUnavailableError::SchedulerWorkerTerminated,
         }
@@ -104,7 +103,7 @@ fn test_fault_injecting_timer_rejects_foreign_domain_first() {
     };
 
     assert!(matches!(error, TimeError::ClockDomainMismatch { .. }));
-    assert_eq!(0, factory_calls.load(Ordering::Relaxed));
+    assert_eq!(0, factory_calls.load_relaxed());
     assert_eq!(0, timer.registration_count());
 }
 
@@ -114,7 +113,7 @@ fn test_fault_injecting_timer_completes_reached_deadline() {
     let factory_calls = Arc::new(AtomicUsize::new(0));
     let observed_calls = Arc::clone(&factory_calls);
     let timer = FaultInjectingTimer::new(TimerFailurePoint::Registration, move || {
-        observed_calls.fetch_add(1, Ordering::Relaxed);
+        observed_calls.relaxed().fetch_inc();
         TimeError::TimerUnavailable {
             source: TimerUnavailableError::SchedulerWorkerTerminated,
         }
@@ -125,7 +124,7 @@ fn test_fault_injecting_timer_completes_reached_deadline() {
         .expect("reached deadline should not touch the failing backend");
 
     assert!(poll_ready(future).is_ok());
-    assert_eq!(0, factory_calls.load(Ordering::Relaxed));
+    assert_eq!(0, factory_calls.load_relaxed());
     assert_eq!(0, timer.registration_count());
 }
 
@@ -135,7 +134,7 @@ fn test_fault_injecting_timer_invokes_factory_per_registration() {
     let factory_calls = Arc::new(AtomicUsize::new(0));
     let observed_calls = Arc::clone(&factory_calls);
     let timer = FaultInjectingTimer::new(TimerFailurePoint::Registration, move || {
-        observed_calls.fetch_add(1, Ordering::Relaxed);
+        observed_calls.relaxed().fetch_inc();
         TimeError::TimerUnavailable {
             source: TimerUnavailableError::SchedulerWorkerTerminated,
         }
@@ -145,7 +144,7 @@ fn test_fault_injecting_timer_invokes_factory_per_registration() {
         assert!(timer.after(Duration::from_secs(1)).is_err());
     }
 
-    assert_eq!(2, factory_calls.load(Ordering::Relaxed));
+    assert_eq!(2, factory_calls.load_relaxed());
     assert_eq!(2, timer.registration_count());
 }
 

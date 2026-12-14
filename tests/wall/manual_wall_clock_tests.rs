@@ -8,12 +8,11 @@
 
 use std::sync::Arc;
 use std::sync::Barrier;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 use std::time::UNIX_EPOCH;
 
+use qubit_atomic::atomic::primitive::AtomicBool;
 use qubit_clock::ManualMonotonicClock;
 use qubit_clock::ManualWallClock;
 use qubit_clock::MonotonicClock;
@@ -103,7 +102,7 @@ fn test_manual_wall_clock_concurrent_reanchor_never_mixes_snapshots() {
                     let new_mapping = UNIX_EPOCH + Duration::from_secs((iteration + 1) * WALL_STRIDE_SECONDS);
                     let new_mapping_after_advance = new_mapping + Duration::from_nanos(1);
                     if observed != old_mapping && observed != new_mapping && observed != new_mapping_after_advance {
-                        mixed_snapshot_observed.store(true, Ordering::SeqCst);
+                        mixed_snapshot_observed.store_seq_cst(true);
                     }
                     barrier.wait();
                 }
@@ -123,7 +122,7 @@ fn test_manual_wall_clock_concurrent_reanchor_never_mixes_snapshots() {
         reader.join().expect("wall-clock reader should finish");
     }
     assert!(
-        !mixed_snapshot_observed.load(Ordering::SeqCst),
+        !mixed_snapshot_observed.load_seq_cst(),
         "wall reading mixed an old anchor with a new monotonic sample",
     );
 }
