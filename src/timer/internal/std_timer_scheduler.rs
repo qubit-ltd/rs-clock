@@ -14,13 +14,12 @@ use std::sync::Condvar;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::OnceLock;
-#[cfg(coverage)]
-use std::sync::atomic::AtomicBool;
-#[cfg(coverage)]
-use std::sync::atomic::AtomicUsize;
-#[cfg(coverage)]
-use std::sync::atomic::Ordering;
 use std::time::Instant;
+
+#[cfg(coverage)]
+use qubit_atomic::atomic::primitive::AtomicBool;
+#[cfg(coverage)]
+use qubit_atomic::atomic::primitive::AtomicUsize;
 
 use super::std_timer_scheduler_state::StdTimerSchedulerState;
 use super::std_timer_waiter::StdTimerWaiter;
@@ -30,18 +29,18 @@ use crate::TimerUnavailableError;
 use crate::internal::PanicFanout;
 
 #[cfg(coverage)]
-static FAIL_NEXT_WORKER_SPAWN: AtomicBool = AtomicBool::new(false);
+static FAIL_NEXT_WORKER_SPAWN: AtomicBool = AtomicBool::const_new(false);
 
 #[cfg(coverage)]
-static PANIC_NEXT_WORKER_RUN: AtomicBool = AtomicBool::new(false);
+static PANIC_NEXT_WORKER_RUN: AtomicBool = AtomicBool::const_new(false);
 
 #[cfg(coverage)]
-static WORKER_NOTIFICATION_COUNT: AtomicUsize = AtomicUsize::new(0);
+static WORKER_NOTIFICATION_COUNT: AtomicUsize = AtomicUsize::const_new(0);
 
 /// Resets the coverage-only worker-notification counter.
 #[cfg(coverage)]
 pub fn reset_std_timer_worker_notification_count() {
-    WORKER_NOTIFICATION_COUNT.store(0, Ordering::Release);
+    WORKER_NOTIFICATION_COUNT.store(0);
 }
 
 /// Returns the coverage-only worker-notification count.
@@ -52,7 +51,7 @@ pub fn reset_std_timer_worker_notification_count() {
 #[cfg(coverage)]
 #[must_use]
 pub fn std_timer_worker_notification_count() -> usize {
-    WORKER_NOTIFICATION_COUNT.load(Ordering::Acquire)
+    WORKER_NOTIFICATION_COUNT.load()
 }
 
 /// Makes the next standard Timer worker startup fail deterministically.
@@ -61,7 +60,7 @@ pub fn std_timer_worker_notification_count() -> usize {
 /// can exercise native spawn-failure recovery in an isolated test process.
 #[cfg(coverage)]
 pub fn fail_next_std_timer_worker_spawn() {
-    FAIL_NEXT_WORKER_SPAWN.store(true, Ordering::Release);
+    FAIL_NEXT_WORKER_SPAWN.store(true);
 }
 
 /// Makes the next standard Timer worker panic after locking scheduler state.
@@ -72,7 +71,7 @@ pub fn fail_next_std_timer_worker_spawn() {
 pub fn panic_next_std_timer_worker() {
     let scheduler = StdTimerScheduler::shared();
     let _state = scheduler.lock_state();
-    PANIC_NEXT_WORKER_RUN.store(true, Ordering::Release);
+    PANIC_NEXT_WORKER_RUN.store(true);
     scheduler.notify_worker();
 }
 
@@ -199,7 +198,7 @@ impl StdTimerScheduler {
     #[inline]
     fn notify_worker(&self) {
         #[cfg(coverage)]
-        WORKER_NOTIFICATION_COUNT.fetch_add(1, Ordering::AcqRel);
+        WORKER_NOTIFICATION_COUNT.fetch_inc();
         self.changed.notify_one();
     }
 
@@ -265,7 +264,7 @@ impl StdTimerScheduler {
     /// also inject the same failure before invoking the operating system.
     fn spawn_native_worker(scheduler: Arc<Self>, worker_generation: u64) -> io::Result<std::thread::JoinHandle<()>> {
         #[cfg(coverage)]
-        if FAIL_NEXT_WORKER_SPAWN.swap(false, Ordering::AcqRel) {
+        if FAIL_NEXT_WORKER_SPAWN.fetch_clear() {
             return Err(io::Error::other("injected standard Timer worker spawn failure"));
         }
         std::thread::Builder::new()
@@ -316,7 +315,7 @@ impl StdTimerScheduler {
         let mut state = self.lock_state();
         loop {
             #[cfg(coverage)]
-            if PANIC_NEXT_WORKER_RUN.swap(false, Ordering::AcqRel) {
+            if PANIC_NEXT_WORKER_RUN.fetch_clear() {
                 panic!("injected standard Timer worker failure");
             }
             if state.is_empty() {

@@ -7,14 +7,13 @@
 // =============================================================================
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
 use std::task::Waker;
 use std::time::Duration;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_clock::ManualMonotonicClock;
 use qubit_clock::ManualTimer;
 use qubit_clock::Timer;
@@ -24,7 +23,7 @@ struct WakeCounter(AtomicUsize);
 
 impl Wake for WakeCounter {
     fn wake(self: Arc<Self>) {
-        self.0.fetch_add(1, Ordering::Relaxed);
+        self.0.relaxed().fetch_inc();
     }
 }
 
@@ -80,7 +79,7 @@ fn test_manual_timer_future_replaces_registered_waker() {
         .advance(Duration::from_secs(3))
         .expect("manual time should advance");
 
-    assert_eq!(0, first_counter.0.load(Ordering::Relaxed));
-    assert_eq!(1, second_counter.0.load(Ordering::Relaxed));
+    assert_eq!(0, first_counter.0.load_relaxed());
+    assert_eq!(1, second_counter.0.load_relaxed());
     assert!(matches!(future.as_mut().poll(&mut second_context), Poll::Ready(Ok(()))));
 }

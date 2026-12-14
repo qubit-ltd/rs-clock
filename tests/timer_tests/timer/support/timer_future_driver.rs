@@ -8,13 +8,12 @@
 //! Drives one Timer future to completion on the current thread.
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
 use std::task::Waker;
 
+use qubit_atomic::atomic::primitive::AtomicBool;
 use qubit_clock::TimerFuture;
 
 /// Notifies a thread that is synchronously polling one Timer future.
@@ -47,12 +46,12 @@ impl ThreadWaker {
     /// Clears an earlier notification immediately before polling.
     #[inline]
     fn prepare_to_poll(&self) {
-        self.notified.store(false, Ordering::Release);
+        self.notified.store(false);
     }
 
     /// Parks until a notification is consumed.
     fn park_until_notified(&self) {
-        while !self.notified.swap(false, Ordering::AcqRel) {
+        while !self.notified.fetch_clear() {
             std::thread::park();
         }
     }
@@ -68,7 +67,7 @@ impl Wake for ThreadWaker {
     /// Latches a notification before unparking the polling thread.
     #[inline]
     fn wake_by_ref(self: &Arc<Self>) {
-        self.notified.store(true, Ordering::Release);
+        self.notified.store(true);
         self.thread.unpark();
     }
 }

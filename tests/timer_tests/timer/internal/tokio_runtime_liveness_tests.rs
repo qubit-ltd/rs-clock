@@ -12,13 +12,11 @@ use std::sync::Barrier;
 use std::sync::OnceLock;
 #[cfg(tokio_unstable)]
 use std::sync::Weak;
-#[cfg(tokio_unstable)]
-use std::sync::atomic::AtomicUsize;
-#[cfg(tokio_unstable)]
-use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 
+#[cfg(tokio_unstable)]
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_clock::Timer;
 use qubit_clock::TokioTimer;
 
@@ -40,7 +38,7 @@ fn test_tokio_runtime_liveness_allows_reentrant_task_hook() {
         let timer_slot = Arc::clone(&timer_slot);
         let hook_registrations = Arc::clone(&hook_registrations);
         move |_| {
-            hook_registrations.fetch_add(1, Ordering::Relaxed);
+            hook_registrations.relaxed().fetch_inc();
             let timer = timer_slot
                 .get()
                 .expect("timer should be published before spawning")
@@ -64,7 +62,7 @@ fn test_tokio_runtime_liveness_allows_reentrant_task_hook() {
         .after(Duration::from_secs(60))
         .expect("initial deadline should register");
 
-    assert_eq!(1, hook_registrations.load(Ordering::Relaxed));
+    assert_eq!(1, hook_registrations.load_relaxed());
     assert_eq!(initial_tasks + 1, runtime.metrics().num_alive_tasks());
     drop(future);
     drop(timer);
