@@ -10,6 +10,7 @@
 use std::sync::Arc;
 use std::task::Context;
 use std::task::Poll;
+use std::task::Waker;
 use std::time::Duration;
 use std::time::SystemTime;
 
@@ -552,18 +553,21 @@ impl ManualMonotonicClock {
     ///
     /// # Returns
     ///
-    /// [`Poll::Ready`] with the observed deadline, otherwise
-    /// [`Poll::Pending`].
+    /// A poll state, the replaced Waker, and an unconsumed candidate Waker.
+    /// Both Wakers must be destroyed after the future commits any ready state.
     ///
     /// # Panics
     ///
     /// Panics if the observer is unexpectedly missing or, after releasing the
     /// clock state lock, if destroying a replaced custom task waker panics.
     #[inline]
-    pub(crate) fn poll_deadline_observer(&self, observer_id: u64, context: &Context<'_>) -> Poll<MonotonicInstant> {
-        let (poll_result, replaced_waker) = self.time_domain.poll_deadline_observer(observer_id, context);
-        drop(replaced_waker);
-        poll_result.map(|elapsed| MonotonicInstant::new(self.domain, elapsed))
+    pub(crate) fn poll_deadline_observer(
+        &self,
+        observer_id: u64,
+        context: &Context<'_>,
+    ) -> (Poll<MonotonicInstant>, Option<Waker>, Option<Waker>) {
+        let (poll_result, replaced_waker, candidate) = self.time_domain.poll_deadline_observer(observer_id, context);
+        (poll_result.map(|elapsed| MonotonicInstant::new(self.domain, elapsed)), replaced_waker, candidate)
     }
 
     /// Polls an asynchronous observer of the total waiter count.
@@ -613,18 +617,20 @@ impl ManualMonotonicClock {
     ///
     /// # Returns
     ///
-    /// [`Poll::Ready`] after the registered deadline is reached, or
-    /// [`Poll::Pending`] while manual time remains before that deadline.
+    /// A poll state, the replaced Waker, and an unconsumed candidate Waker.
+    /// Both Wakers must be destroyed after the future commits any ready state.
     ///
     /// # Panics
     ///
     /// Panics if `waiter_id` no longer identifies a registered timer waiter or
     /// if destroying a replaced custom task waker panics after unlocking.
     #[inline]
-    pub(crate) fn poll_timer_waiter(&self, waiter_id: u64, context: &Context<'_>) -> Poll<()> {
-        let (poll_result, replaced_waker) = self.time_domain.poll_timer_waiter(waiter_id, context);
-        drop(replaced_waker);
-        poll_result
+    pub(crate) fn poll_timer_waiter(
+        &self,
+        waiter_id: u64,
+        context: &Context<'_>,
+    ) -> (Poll<()>, Option<Waker>, Option<Waker>) {
+        self.time_domain.poll_timer_waiter(waiter_id, context)
     }
 
     /// Removes a timer waiter after completion or future cancellation.

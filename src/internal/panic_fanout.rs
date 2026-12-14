@@ -48,6 +48,17 @@ impl PanicFanout {
         }
     }
 
+    /// Drops every Waker while retaining only the first destructor panic.
+    ///
+    /// # Parameters
+    ///
+    /// * `wakers` - Detached task Wakers to destroy outside their state lock.
+    pub(crate) fn drop_all(&mut self, wakers: Vec<Waker>) {
+        for waker in wakers {
+            self.record(catch_unwind(AssertUnwindSafe(|| drop(waker))));
+        }
+    }
+
     /// Resumes the first retained panic after every target was attempted.
     ///
     /// # Panics

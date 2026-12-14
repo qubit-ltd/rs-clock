@@ -16,6 +16,7 @@ use std::task::Poll;
 use crate::ManualMonotonicClock;
 use crate::MonotonicInstant;
 use crate::TimeError;
+use crate::internal::PanicFanout;
 
 /// A deadline future eagerly registered with one manual time domain.
 pub(crate) struct ManualTimerFuture {
@@ -72,10 +73,13 @@ impl Future for ManualTimerFuture {
         let Some(waiter_id) = this.waiter_id else {
             return Poll::Ready(Ok(()));
         };
-        let result = this.clock.poll_timer_waiter(waiter_id, context);
+        let (result, retired_waker, candidate) = this.clock.poll_timer_waiter(waiter_id, context);
         if result.is_ready() {
             this.waiter_id = None;
         }
+        let mut fanout = PanicFanout::new();
+        fanout.drop_all(retired_waker.into_iter().chain(candidate).collect());
+        fanout.resume_first_panic();
         result.map(Ok)
     }
 }

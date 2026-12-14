@@ -8,6 +8,8 @@
 
 use loom::model;
 use loom::sync::Arc;
+use loom::sync::atomic::AtomicUsize;
+use loom::sync::atomic::Ordering;
 use loom::thread;
 
 use crate::sleep::internal::notification_latch::NotificationLatch;
@@ -51,5 +53,31 @@ fn test_loom_notification_latch_coalesces_concurrent_notifications() {
         latch.notify();
         latch.clear_notification();
         assert!(!latch.take_notification());
+    });
+}
+
+/// Verifies that taking a notification publishes preceding independent data.
+#[test]
+fn test_loom_notification_latch_publishes_independent_data() {
+    model(|| {
+        let latch = Arc::new(NotificationLatch::new());
+        let published = Arc::new(AtomicUsize::new(0));
+        let producer_latch = Arc::clone(&latch);
+        let producer_data = Arc::clone(&published);
+        let producer = thread::spawn(move || {
+            producer_data.store(42, Ordering::Relaxed);
+            producer_latch.notify();
+        });
+        let consumer_latch = Arc::clone(&latch);
+        let consumer_data = Arc::clone(&published);
+        let consumer = thread::spawn(move || {
+            while !consumer_latch.take_notification() {
+                thread::yield_now();
+            }
+            assert_eq!(42, consumer_data.load(Ordering::Relaxed));
+        });
+
+        consumer.join().expect("consumer should observe publication");
+        producer.join().expect("producer should finish");
     });
 }

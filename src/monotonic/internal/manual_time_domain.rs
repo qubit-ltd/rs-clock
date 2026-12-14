@@ -341,13 +341,15 @@ impl ManualTimeDomain {
     ///
     /// # Returns
     ///
-    /// The raw elapsed deadline poll state and detached waker.
+    /// The raw elapsed deadline poll state, replaced Waker, and any unconsumed
+    /// candidate Waker, all returned for destruction after the future commits
+    /// its completion state.
     #[must_use = "the poll state and detached waker must both be handled"]
     pub(crate) fn poll_deadline_observer(
         &self,
         observer_id: u64,
         context: &Context<'_>,
-    ) -> (Poll<Duration>, Option<Waker>) {
+    ) -> (Poll<Duration>, Option<Waker>, Option<Waker>) {
         let mut candidate = Some(context.waker().clone());
         let result = {
             let mut state = self.lock_state();
@@ -356,8 +358,7 @@ impl ManualTimeDomain {
                 .waiters
                 .poll_deadline_observer(observer_id, elapsed, &mut candidate)
         };
-        drop(candidate);
-        result
+        (result.0, result.1, candidate)
     }
 
     /// Polls a waiter-count observer and detaches its replaced waker.
@@ -402,21 +403,25 @@ impl ManualTimeDomain {
     ///
     /// # Returns
     ///
-    /// The waiter poll state and detached waker.
+    /// The waiter poll state, replaced Waker, and any unconsumed candidate
+    /// Waker, all returned for destruction after the future commits completion.
     #[must_use = "the poll state and detached waker must both be handled"]
-    pub(crate) fn poll_timer_waiter(&self, waiter_id: u64, context: &Context<'_>) -> (Poll<()>, Option<Waker>) {
+    pub(crate) fn poll_timer_waiter(
+        &self,
+        waiter_id: u64,
+        context: &Context<'_>,
+    ) -> (Poll<()>, Option<Waker>, Option<Waker>) {
         let mut candidate = Some(context.waker().clone());
         let result = {
             let mut state = self.lock_state();
             let elapsed = state.elapsed;
             state.waiters.poll_timer(waiter_id, elapsed, &mut candidate)
         };
-        drop(candidate);
         let (poll, _) = result;
         if poll.is_ready() {
             self.notify_waiters_changed();
         }
-        result
+        (result.0, result.1, candidate)
     }
 
     /// Unregisters a timer waiter and notifies native coordination.

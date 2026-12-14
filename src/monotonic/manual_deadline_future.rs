@@ -15,6 +15,7 @@ use std::task::Poll;
 
 use crate::ManualMonotonicClock;
 use crate::MonotonicInstant;
+use crate::internal::PanicFanout;
 
 /// A future that observes a manual clock's earliest active future deadline.
 ///
@@ -25,7 +26,8 @@ use crate::MonotonicInstant;
 /// It does not retain a cancelled waiter or a deadline that has become due.
 /// Dropping an incomplete future unregisters the observer from the clock.
 ///
-/// The ready value is a point-in-time observation. Prefer
+/// The ready value is a point-in-time observation and remains available on
+/// later polls if destroying a Waker unwinds during the completing poll. Prefer
 /// [`ManualMonotonicClock::advance_to_next_deadline`] when the next operation
 /// must select and advance to the current earliest deadline atomically.
 ///
@@ -66,6 +68,8 @@ pub struct ManualDeadlineFuture {
     clock: Arc<ManualMonotonicClock>,
     /// Identifier of the registered deadline observer.
     observer_id: Option<u64>,
+    /// Deadline selected before completion, retained if retiring its Waker panics.
+    completed_deadline: Option<MonotonicInstant>,
 }
 
 impl ManualDeadlineFuture {
@@ -89,6 +93,7 @@ impl ManualDeadlineFuture {
         Self {
             clock,
             observer_id: Some(observer_id),
+            completed_deadline: None,
         }
     }
 }
@@ -112,15 +117,25 @@ impl Future for ManualDeadlineFuture {
     ///
     /// Panics if the observer registration is unexpectedly missing or if
     /// destroying a replaced custom task waker panics.
-    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        let Some(observer_id) = self.observer_id else {
-            panic!("manual deadline future polled after completion");
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
+        let this = self.get_mut();
+        let Some(observer_id) = this.observer_id else {
+            return Poll::Ready(this.completed_deadline.expect("completed deadline must be retained"));
         };
-        let result = self.clock.poll_deadline_observer(observer_id, context);
-        if result.is_ready() {
-            self.observer_id = None;
+        let (result, retired_waker, candidate) = this.clock.poll_deadline_observer(observer_id, context);
+        if let Poll::Ready(deadline) = result {
+            this.observer_id = None;
+            this.completed_deadline = Some(deadline);
+            let mut fanout = PanicFanout::new();
+            fanout.drop_all(retired_waker.into_iter().chain(candidate).collect());
+            fanout.resume_first_panic();
+            Poll::Ready(deadline)
+        } else {
+            let mut fanout = PanicFanout::new();
+            fanout.drop_all(retired_waker.into_iter().chain(candidate).collect());
+            fanout.resume_first_panic();
+            result
         }
-        result
     }
 }
 
