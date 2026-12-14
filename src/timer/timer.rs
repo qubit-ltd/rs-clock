@@ -26,7 +26,7 @@ use crate::TimerFuture;
 /// incomplete future cancels the outstanding notification.
 ///
 /// Backend scheduling precision may be coarser than the logical deadline. For
-/// example, [`TokioTimer`](crate::TokioTimer) schedules at millisecond
+/// example, `TokioTimer` schedules at millisecond
 /// granularity, so its future may remain pending between the logical deadline
 /// and the rounded native tick. A deadline already reached at registration is
 /// represented by an immediately ready future.

@@ -136,10 +136,7 @@ async fn test_tokio_timer_rejects_deadlines_that_overflow_on_first_poll() {
     let mut high = Duration::MAX.as_nanos();
     while low < high {
         let middle = low + (high - low).div_ceil(2);
-        let candidate = Duration::new(
-            (middle / 1_000_000_000) as u64,
-            (middle % 1_000_000_000) as u32,
-        );
+        let candidate = Duration::new((middle / 1_000_000_000) as u64, (middle % 1_000_000_000) as u32);
         if native_now.checked_add(candidate).is_some() {
             low = middle;
         } else {
