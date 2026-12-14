@@ -11,14 +11,13 @@ use std::process::Command;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::Weak;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::RawWaker;
 use std::task::RawWakerVTable;
 use std::task::Waker;
 use std::time::Duration;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_clock::ManualMonotonicClock;
 use qubit_clock::MonotonicClock;
 use qubit_clock::Timer;
@@ -46,7 +45,7 @@ unsafe fn clone_raw(data: *const ()) -> RawWaker {
     // ManuallyDrop preserves the original RawWaker's strong reference.
     let data = std::mem::ManuallyDrop::new(unsafe { Arc::from_raw(data.cast::<CallbackData>()) });
     data.reenter();
-    data.clones.fetch_add(1, Ordering::SeqCst);
+    data.clones.seq_cst().fetch_inc();
     let cloned = Arc::clone(&data);
     RawWaker::new(Arc::into_raw(cloned).cast(), &VTABLE)
 }
@@ -66,7 +65,7 @@ unsafe fn drop_raw(data: *const ()) {
     // SAFETY: `data` is the Arc pointer owned by this RawWaker reference.
     let data = unsafe { Arc::from_raw(data.cast::<CallbackData>()) };
     data.reenter();
-    data.drops.fetch_add(1, Ordering::SeqCst);
+    data.drops.seq_cst().fetch_inc();
     drop(data);
 }
 
@@ -138,7 +137,7 @@ fn test_clone_callback_reenters_manual_clock_in_child() {
     assert!(sleep.as_mut().poll(&mut context).is_pending());
     assert!(waiter_observer.as_mut().poll(&mut context).is_pending());
     assert!(deadline_observer.as_mut().poll(&mut context).is_ready());
-    assert!(data.clones.load(Ordering::SeqCst) >= 2);
+    assert!(data.clones.load_seq_cst() >= 2);
 
     let empty_clock = ManualMonotonicClock::new_shared();
     let mut pending_deadline = Box::pin(empty_clock.wait_for_next_deadline_async());
@@ -152,7 +151,7 @@ fn test_clone_callback_reenters_manual_clock_in_child() {
     drop(waiter_observer);
     drop(sleep);
     drop(waker);
-    assert!(data.drops.load(Ordering::SeqCst) > 0);
+    assert!(data.drops.load_seq_cst() > 0);
 }
 
 unsafe fn panic_clone(_: *const ()) -> RawWaker {

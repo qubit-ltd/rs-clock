@@ -8,8 +8,7 @@
 //! Defines a Timer that deterministically injects configured failures.
 
 use std::io;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 
 use super::TimerFailurePoint;
 use crate::ManualMonotonicClock;
@@ -137,7 +136,7 @@ impl FaultInjectingTimer {
     #[must_use]
     #[inline]
     pub fn registration_count(&self) -> usize {
-        self.registration_count.load(Ordering::Relaxed)
+        self.registration_count.load_relaxed()
     }
 }
 
@@ -178,7 +177,7 @@ impl Timer for FaultInjectingTimer {
         if deadline <= now {
             return Ok(Box::pin(std::future::ready(Ok(()))));
         }
-        self.registration_count.fetch_add(1, Ordering::Relaxed);
+        self.registration_count.relaxed().fetch_inc();
         let error = (self.error_factory)();
         match self.failure_point {
             TimerFailurePoint::Registration => Err(error),

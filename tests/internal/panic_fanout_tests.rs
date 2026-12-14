@@ -9,13 +9,12 @@
 use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Wake;
 use std::task::Waker;
 use std::time::Duration;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_clock::ManualMonotonicClock;
 use qubit_clock::ManualTimer;
 use qubit_clock::Timer;
@@ -26,7 +25,7 @@ struct PanicWaker {
 
 impl Wake for PanicWaker {
     fn wake(self: Arc<Self>) {
-        self.attempts.fetch_add(1, Ordering::Relaxed);
+        self.attempts.relaxed().fetch_inc();
         panic!("timer waker panic");
     }
 }
@@ -56,5 +55,5 @@ fn test_panic_fanout_attempts_every_due_waker_before_resuming_panic() {
     let result = catch_unwind(AssertUnwindSafe(|| clock.advance(Duration::from_secs(1))));
 
     assert!(result.is_err());
-    assert_eq!(2, attempts.load(Ordering::Relaxed));
+    assert_eq!(2, attempts.load_relaxed());
 }
