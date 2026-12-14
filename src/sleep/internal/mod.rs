@@ -7,6 +7,9 @@
 // =============================================================================
 //! Internal synchronization helpers for blocking sleep.
 
+use qubit_atomic::RmwOrder;
+use qubit_atomic::atomic::primitive::AtomicBool;
+
 pub(crate) mod notification_latch;
 mod thread_waker;
 

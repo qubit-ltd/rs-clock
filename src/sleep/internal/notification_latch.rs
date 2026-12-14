@@ -7,15 +7,8 @@
 // =============================================================================
 //! Defines the one-bit notification state used while blocking on a Timer.
 
-#[cfg(not(all(loom, feature = "loom-model")))]
-use std::sync::atomic::AtomicBool;
-#[cfg(not(all(loom, feature = "loom-model")))]
-use std::sync::atomic::Ordering;
-
-#[cfg(all(loom, feature = "loom-model"))]
-use loom::sync::atomic::AtomicBool;
-#[cfg(all(loom, feature = "loom-model"))]
-use loom::sync::atomic::Ordering;
+use super::AtomicBool;
+use super::RmwOrder;
 
 /// One-bit notification latch preventing wake-before-park loss.
 pub(crate) struct NotificationLatch {
@@ -40,7 +33,7 @@ impl NotificationLatch {
     /// Latches a notification for a current or future observer.
     #[inline]
     pub(crate) fn notify(&self) {
-        self.notified.fetch_or(true, Ordering::Release);
+        self.notified.rmw(RmwOrder::Release).fetch_or(true);
     }
 
     /// Takes and clears the currently latched notification.
@@ -51,12 +44,12 @@ impl NotificationLatch {
     #[must_use]
     #[inline]
     pub(crate) fn take_notification(&self) -> bool {
-        self.notified.swap(false, Ordering::AcqRel)
+        self.notified.fetch_clear()
     }
 
     /// Clears a stale notification before another future poll.
     #[inline]
     pub(crate) fn clear_notification(&self) {
-        self.notified.store(false, Ordering::Release);
+        self.notified.store(false);
     }
 }

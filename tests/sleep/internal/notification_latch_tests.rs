@@ -13,14 +13,23 @@ use loom::sync::Arc;
 #[cfg(all(loom, feature = "loom-model"))]
 use loom::thread;
 #[cfg(all(loom, feature = "loom-model"))]
-use qubit_clock::test_util::loom::LoomNotificationLatch;
+use qubit_atomic_loom::LoomAtomicBool as AtomicBool;
+#[cfg(all(loom, feature = "loom-model"))]
+use qubit_atomic_loom::RmwOrder;
+
+#[cfg(all(loom, feature = "loom-model"))]
+#[path = "../../../src/sleep/internal/notification_latch.rs"]
+mod notification_latch;
+
+#[cfg(all(loom, feature = "loom-model"))]
+use notification_latch::NotificationLatch;
 
 /// Verifies a notification racing with a take is observed exactly once.
 #[cfg(all(loom, feature = "loom-model"))]
 #[test]
 fn test_loom_notification_latch_preserves_notify_racing_with_take() {
     model(|| {
-        let latch = Arc::new(LoomNotificationLatch::new());
+        let latch = Arc::new(NotificationLatch::new());
         let take_latch = Arc::clone(&latch);
         let notify_latch = Arc::clone(&latch);
         let taker = thread::spawn(move || take_latch.take_notification());
@@ -42,7 +51,7 @@ fn test_loom_notification_latch_preserves_notify_racing_with_take() {
 #[test]
 fn test_loom_notification_latch_coalesces_concurrent_notifications() {
     model(|| {
-        let latch = Arc::new(LoomNotificationLatch::new());
+        let latch = Arc::new(NotificationLatch::new());
         let first_latch = Arc::clone(&latch);
         let second_latch = Arc::clone(&latch);
         let first = thread::spawn(move || first_latch.notify());
