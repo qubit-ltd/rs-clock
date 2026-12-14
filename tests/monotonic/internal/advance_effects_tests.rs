@@ -6,9 +6,8 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Wake;
 use std::task::Waker;
@@ -23,7 +22,7 @@ struct WakeCounter(AtomicUsize);
 
 impl Wake for WakeCounter {
     fn wake(self: Arc<Self>) {
-        self.0.fetch_add(1, Ordering::Relaxed);
+        self.0.relaxed().fetch_inc();
     }
 }
 
@@ -50,6 +49,6 @@ fn test_manual_advance_effects_wake_every_due_waiter() {
         .advance(Duration::from_secs(2))
         .expect("manual time should advance");
 
-    assert_eq!(1, first_counter.0.load(Ordering::Relaxed));
-    assert_eq!(1, second_counter.0.load(Ordering::Relaxed));
+    assert_eq!(1, first_counter.0.load_relaxed());
+    assert_eq!(1, second_counter.0.load_relaxed());
 }
