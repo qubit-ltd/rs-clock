@@ -118,14 +118,14 @@ fn main() -> Result<(), TimeError> {
 
 ```toml
 [dependencies]
-qubit-clock = "0.13"
+qubit-clock = "0.14"
 ```
 
 生产代码需要 `TokioMonotonicClock` 或 `TokioTimer` 时启用 `tokio`：
 
 ```toml
 [dependencies]
-qubit-clock = { version = "0.13", features = ["tokio"] }
+qubit-clock = { version = "0.14", features = ["tokio"] }
 ```
 
 手动时钟、手动定时器及其协调 Future 与执行器无关，不需要启用它。
@@ -136,7 +136,7 @@ qubit-clock = { version = "0.13", features = ["tokio"] }
 
 ```toml
 [dependencies]
-qubit-clock = "0.13"
+qubit-clock = "0.14"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
@@ -178,7 +178,7 @@ async fn main() -> Result<(), qubit_clock::TimeError> {
 
 ```toml
 [dependencies]
-qubit-clock = { version = "0.13", features = ["tokio"] }
+qubit-clock = { version = "0.14", features = ["tokio"] }
 tokio = { version = "1", features = ["rt", "time"] }
 ```
 
@@ -240,7 +240,7 @@ feature。本节只使用 Tokio 运行、派生和选择任务。以下示例是
 
 ```toml
 [dependencies]
-qubit-clock = "0.13"
+qubit-clock = "0.14"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
@@ -415,8 +415,20 @@ cargo bench --bench tokio_timer --features tokio
 `Sleep`、保留的旧版逐截止时间哨兵和共享哨兵实现。
 
 `BlockingSleeper`、`StdTimer` 与手动定时器登记表的同步状态机还提供直接覆盖生产
-算法的 Loom 模型。运行这些模型需要在相邻目录检出 `rs-atomic` 源码，提交为
-`2cc8150f019ba8827ece1d88327a8aa46af84f12`；模型包仅用于本地源码测试。使用以下命令
+算法的 Loom 模型。这些模型使用相邻 `rs-atomic` 检出中的 `qubit-atomic` 和
+`qubit-atomic-loom` 路径依赖。先选择一次 `dev` 分支提交，记录下来，并在运行命令前
+验证源码检出与记录值一致：
+
+```bash
+RS_ATOMIC_REVISION=$(git -C ../rs-atomic rev-parse dev)
+printf 'Selected rs-atomic dev snapshot: %s\n' "$RS_ATOMIC_REVISION"
+git -C ../rs-atomic checkout --detach "$RS_ATOMIC_REVISION"
+test "$(git -C ../rs-atomic rev-parse HEAD)" = "$RS_ATOMIC_REVISION"
+```
+
+之后复现时，将记录的 40 位提交号代入 `RS_ATOMIC_REVISION`，不要再次解析
+`dev`。在相邻目录检出该提交，并验证 `git -C ../rs-atomic rev-parse HEAD` 与记录值
+相同。这样两个路径依赖都会使用同一快照。模型包仅用于本地源码测试。使用以下命令
 运行全部模型：
 
 ```bash

@@ -136,7 +136,7 @@ set:
 
 ```toml
 [dependencies]
-qubit-clock = "0.13"
+qubit-clock = "0.14"
 ```
 
 Enable `tokio` when production code needs `TokioMonotonicClock` or
@@ -144,7 +144,7 @@ Enable `tokio` when production code needs `TokioMonotonicClock` or
 
 ```toml
 [dependencies]
-qubit-clock = { version = "0.13", features = ["tokio"] }
+qubit-clock = { version = "0.14", features = ["tokio"] }
 ```
 
 Manual clocks, manual timers, and their coordination futures are
@@ -157,7 +157,7 @@ application, add these direct dependencies to `Cargo.toml`:
 
 ```toml
 [dependencies]
-qubit-clock = "0.13"
+qubit-clock = "0.14"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
@@ -202,7 +202,7 @@ The example is a complete `src/main.rs`. Its direct dependencies are:
 
 ```toml
 [dependencies]
-qubit-clock = { version = "0.13", features = ["tokio"] }
+qubit-clock = { version = "0.14", features = ["tokio"] }
 tokio = { version = "1", features = ["rt", "time"] }
 ```
 
@@ -276,7 +276,7 @@ programs; for an application, use these direct dependencies:
 
 ```toml
 [dependencies]
-qubit-clock = "0.13"
+qubit-clock = "0.14"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
@@ -471,10 +471,23 @@ deadlines.
 
 The synchronization state machines used by `BlockingSleeper`, `StdTimer`, and
 the manual timer registry also have Loom models that exercise their production
-algorithms. Running these models requires an adjacent checkout of the
-`rs-atomic` source at revision
-`2cc8150f019ba8827ece1d88327a8aa46af84f12`; the model package is intended for
-local source testing only. Run every model with:
+algorithms. These models use the `qubit-atomic` and `qubit-atomic-loom` path
+dependencies from the adjacent `rs-atomic` checkout. Select the `dev` branch
+revision once, record it, and verify the checked-out source against that value
+before running any commands:
+
+```bash
+RS_ATOMIC_REVISION=$(git -C ../rs-atomic rev-parse dev)
+printf 'Selected rs-atomic dev snapshot: %s\n' "$RS_ATOMIC_REVISION"
+git -C ../rs-atomic checkout --detach "$RS_ATOMIC_REVISION"
+test "$(git -C ../rs-atomic rev-parse HEAD)" = "$RS_ATOMIC_REVISION"
+```
+
+For a later reproduction, use the recorded 40-character revision in place of
+`RS_ATOMIC_REVISION`; do not resolve `dev` again. Check out that exact revision
+in the adjacent directory and verify `git -C ../rs-atomic rev-parse HEAD`
+matches the recorded value. This keeps both path packages on one snapshot. The
+model package is intended for local source testing only. Run every model with:
 
 ```bash
 RUSTFLAGS="--cfg loom" cargo +1.100.1 test --locked --features loom-model loom
