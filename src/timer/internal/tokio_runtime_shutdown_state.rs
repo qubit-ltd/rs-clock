@@ -8,9 +8,8 @@
 //! Publishes Tokio runtime shutdown without allocating per deadline.
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
 
+use qubit_atomic::atomic::primitive::AtomicBool;
 use tokio::sync::Notify;
 use tokio::sync::futures::OwnedNotified;
 
@@ -45,7 +44,7 @@ impl TokioRuntimeShutdownState {
     #[must_use]
     #[inline]
     pub(crate) fn is_shutdown(&self) -> bool {
-        self.shutdown.load(Ordering::Acquire)
+        self.shutdown.load()
     }
 
     /// Creates an owned future notified by runtime shutdown.
@@ -60,7 +59,7 @@ impl TokioRuntimeShutdownState {
 
     /// Publishes runtime shutdown and wakes every current observer.
     pub(crate) fn signal(&self) {
-        self.shutdown.store(true, Ordering::Release);
+        self.shutdown.store(true);
         self.notification.notify_waiters();
     }
 }

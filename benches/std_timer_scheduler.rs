@@ -10,8 +10,6 @@
 use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::Barrier;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
@@ -25,6 +23,7 @@ use criterion::Throughput;
 use criterion::criterion_group;
 use criterion::criterion_main;
 use criterion::measurement::WallTime;
+use qubit_atomic::atomic::primitive::AtomicBool;
 use qubit_clock::MonotonicClock;
 use qubit_clock::StdMonotonicClock;
 use qubit_clock::TimerFuture;
@@ -71,12 +70,12 @@ impl ThreadWaker {
     /// Clears an earlier notification immediately before polling.
     #[inline]
     fn prepare_to_poll(&self) {
-        self.notified.store(false, Ordering::Release);
+        self.notified.store(false);
     }
 
     /// Parks until a Timer worker notification is consumed.
     fn park_until_notified(&self) {
-        while !self.notified.swap(false, Ordering::AcqRel) {
+        while !self.notified.fetch_clear() {
             std::thread::park();
         }
     }
@@ -92,7 +91,7 @@ impl Wake for ThreadWaker {
     /// Latches a notification before unparking the polling thread.
     #[inline]
     fn wake_by_ref(self: &Arc<Self>) {
-        self.notified.store(true, Ordering::Release);
+        self.notified.store(true);
         self.thread.unpark();
     }
 }
@@ -176,7 +175,7 @@ fn benchmark_parallel_registration_and_cancellation(group: &mut BenchmarkGroup<'
                 scope.spawn(move || {
                     loop {
                         start.wait();
-                        if stopping.load(Ordering::Acquire) {
+                        if stopping.load() {
                             return;
                         }
                         let mut futures = Vec::with_capacity(REGISTRATIONS_PER_WORKER);
@@ -184,7 +183,7 @@ fn benchmark_parallel_registration_and_cancellation(group: &mut BenchmarkGroup<'
                             match timer.after(CANCELLATION_DEADLINE) {
                                 Ok(future) => futures.push(future),
                                 Err(_) => {
-                                    registration_succeeded.store(false, Ordering::Release);
+                                    registration_succeeded.store(false);
                                     break;
                                 }
                             }
@@ -209,12 +208,9 @@ fn benchmark_parallel_registration_and_cancellation(group: &mut BenchmarkGroup<'
                 },
             );
 
-            stopping.store(true, Ordering::Release);
+            stopping.store(true);
             start.wait();
-            assert!(
-                registration_succeeded.load(Ordering::Acquire),
-                "benchmark deadline should register"
-            );
+            assert!(registration_succeeded.load(), "benchmark deadline should register");
         });
     }
 }
@@ -246,16 +242,16 @@ fn benchmark_parallel_deadline_completion(group: &mut BenchmarkGroup<'_, WallTim
                 scope.spawn(move || {
                     loop {
                         start.wait();
-                        if stopping.load(Ordering::Acquire) {
+                        if stopping.load() {
                             return;
                         }
                         match timer.after(COMPLETION_DEADLINE) {
                             Ok(future) => {
                                 if !block_on_timer_future(future) {
-                                    completion_succeeded.store(false, Ordering::Release);
+                                    completion_succeeded.store(false);
                                 }
                             }
-                            Err(_) => completion_succeeded.store(false, Ordering::Release),
+                            Err(_) => completion_succeeded.store(false),
                         }
                         finished.wait();
                     }
@@ -274,12 +270,9 @@ fn benchmark_parallel_deadline_completion(group: &mut BenchmarkGroup<'_, WallTim
                 },
             );
 
-            stopping.store(true, Ordering::Release);
+            stopping.store(true);
             start.wait();
-            assert!(
-                completion_succeeded.load(Ordering::Acquire),
-                "benchmark deadline should complete"
-            );
+            assert!(completion_succeeded.load(), "benchmark deadline should complete");
         });
     }
 }

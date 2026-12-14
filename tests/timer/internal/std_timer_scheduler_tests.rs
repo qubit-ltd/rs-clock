@@ -9,8 +9,6 @@
 use std::sync::Arc;
 use std::sync::Barrier;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
@@ -19,6 +17,7 @@ use std::thread::Thread;
 use std::thread::ThreadId;
 use std::time::Duration;
 
+use qubit_atomic::atomic::primitive::AtomicBool;
 use qubit_clock::StdMonotonicClock;
 use qubit_clock::StdTimer;
 use qubit_clock::Timer;
@@ -76,12 +75,12 @@ impl WakeThreadRecorder {
     /// Clears an earlier notification immediately before polling.
     #[inline]
     fn prepare_to_poll(&self) {
-        self.notified.store(false, Ordering::Release);
+        self.notified.store(false);
     }
 
     /// Parks until a Timer worker notification is consumed.
     fn park_until_notified(&self) {
-        while !self.notified.swap(false, Ordering::AcqRel) {
+        while !self.notified.fetch_clear() {
             std::thread::park();
         }
     }
@@ -101,7 +100,7 @@ impl Wake for WakeThreadRecorder {
             .wake_thread
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(std::thread::current().id());
-        self.notified.store(true, Ordering::Release);
+        self.notified.store(true);
         self.polling_thread.unpark();
     }
 }

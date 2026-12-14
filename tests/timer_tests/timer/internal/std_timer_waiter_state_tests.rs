@@ -7,8 +7,6 @@
 // =============================================================================
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
@@ -16,6 +14,7 @@ use std::task::Waker;
 use std::time::Duration;
 use std::time::Instant;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_clock::StdMonotonicClock;
 use qubit_clock::StdTimer;
 use qubit_clock::Timer;
@@ -34,7 +33,7 @@ struct WakeCounter(AtomicUsize);
 
 impl Wake for WakeCounter {
     fn wake(self: Arc<Self>) {
-        self.0.fetch_add(1, Ordering::Relaxed);
+        self.0.relaxed().fetch_inc();
     }
 }
 
@@ -60,18 +59,18 @@ fn test_std_timer_waiter_state_replaces_registered_waker() {
         }
 
         let started = Instant::now();
-        while second_counter.0.load(Ordering::Relaxed) == 0 && started.elapsed() < REPLACEMENT_GUARD {
+        while second_counter.0.load_relaxed() == 0 && started.elapsed() < REPLACEMENT_GUARD {
             std::thread::sleep(Duration::from_millis(1));
         }
 
         assert_eq!(
             0,
-            first_counter.0.load(Ordering::Relaxed),
+            first_counter.0.load_relaxed(),
             "the replaced Waker must not be invoked",
         );
         assert_eq!(
             1,
-            second_counter.0.load(Ordering::Relaxed),
+            second_counter.0.load_relaxed(),
             "the latest registered Waker must be invoked exactly once",
         );
         assert!(matches!(future.as_mut().poll(&mut second_context), Poll::Ready(Ok(()))));
