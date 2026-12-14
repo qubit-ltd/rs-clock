@@ -6,8 +6,12 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
+use std::future::Future;
 use std::process::Command;
 use std::sync::Arc;
+use std::task::Context;
+use std::task::Poll;
+use std::task::Waker;
 use std::time::Duration;
 
 use qubit_clock::ManualMonotonicClock;
@@ -83,8 +87,34 @@ async fn test_tokio_timer_fixes_deadline_before_first_poll() {
         .after(Duration::from_secs(8))
         .expect("Tokio deadline should register");
 
-    tokio::time::advance(Duration::from_secs(8)).await;
-    future.await.expect("Tokio timer should complete");
+    let mut future = future;
+    tokio::time::advance(Duration::from_secs(7)).await;
+    assert!(matches!(poll_once(future.as_mut()), Poll::Pending));
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert!(matches!(poll_once(future.as_mut()), Poll::Ready(Ok(()))));
+}
+
+/// Verifies Tokio's first poll may remain pending until its rounded tick.
+#[tokio::test(start_paused = true)]
+async fn test_tokio_timer_first_poll_waits_for_rounded_native_tick() {
+    let timer = TokioTimer::current();
+    let mut future = timer
+        .after(Duration::from_secs(10) + Duration::from_nanos(1))
+        .expect("sub-millisecond deadline should register");
+
+    tokio::time::advance(Duration::from_secs(10) + Duration::from_nanos(1)).await;
+    assert!(matches!(poll_once(future.as_mut()), Poll::Pending));
+    tokio::time::advance(Duration::from_millis(1)).await;
+    assert!(matches!(poll_once(future.as_mut()), Poll::Ready(Ok(()))));
+}
+
+/// Polls one timer future without allowing the executor to advance time.
+fn poll_once<F>(future: std::pin::Pin<&mut F>) -> Poll<F::Output>
+where
+    F: Future + ?Sized,
+{
+    let mut context = Context::from_waker(Waker::noop());
+    future.poll(&mut context)
 }
 
 /// Verifies that relative deadline overflow remains a structured time error.
@@ -93,6 +123,50 @@ async fn test_tokio_timer_after_reports_duration_overflow() {
     let timer = TokioTimer::current();
 
     assert!(matches!(timer.after(Duration::MAX), Err(TimeError::InstantOverflow),));
+}
+
+/// Verifies that Tokio's deadline rounding headroom is checked at registration.
+#[tokio::test]
+async fn test_tokio_timer_rejects_deadlines_that_overflow_on_first_poll() {
+    let timer = TokioTimer::current();
+    let clock = timer.clock();
+    let native_now = tokio::time::Instant::now();
+    let clock_now = clock.now();
+    let mut low = 0_u128;
+    let mut high = Duration::MAX.as_nanos();
+    while low < high {
+        let middle = low + (high - low).div_ceil(2);
+        let candidate = Duration::new(
+            (middle / 1_000_000_000) as u64,
+            (middle % 1_000_000_000) as u32,
+        );
+        if native_now.checked_add(candidate).is_some() {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    let native_max = Duration::new((low / 1_000_000_000) as u64, (low % 1_000_000_000) as u32);
+    let unsafe_offset = native_max - Duration::from_nanos(999_998);
+    let unsafe_deadline = MonotonicInstant::new(clock_now.domain(), clock_now.elapsed_since_origin() + unsafe_offset);
+
+    assert!(matches!(timer.at(unsafe_deadline), Err(TimeError::InstantOverflow)));
+    assert!(matches!(timer.after(unsafe_offset), Err(TimeError::InstantOverflow)));
+    assert!(timer.after(native_max - Duration::from_millis(2)).is_ok());
+}
+
+/// Verifies the distinct Tokio millisecond cap and its first over-cap duration.
+#[tokio::test]
+async fn test_tokio_timer_millisecond_cap_and_cap_plus_one_millisecond_remain_pending() {
+    let timer = TokioTimer::current();
+    let cap = Duration::from_millis(i64::MAX as u64);
+    let mut at_cap = timer.after(cap).expect("Tokio millisecond cap should register");
+    let mut above_cap = timer
+        .after(cap + Duration::from_millis(1))
+        .expect("one millisecond above Tokio cap should register");
+
+    assert!(matches!(poll_once(at_cap.as_mut()), Poll::Pending));
+    assert!(matches!(poll_once(above_cap.as_mut()), Poll::Pending));
 }
 
 /// Verifies that fallible timer construction reports a missing runtime.
@@ -136,7 +210,8 @@ fn test_tokio_timer_registers_future_deadline_outside_runtime() {
 
     runtime.block_on(async {
         tokio::time::advance(Duration::from_secs(1)).await;
-        future.await.expect("Tokio timer should complete");
+        let mut future = future;
+        assert!(matches!(poll_once(future.as_mut()), Poll::Ready(Ok(()))));
     });
 }
 
@@ -242,7 +317,8 @@ async fn test_tokio_timer_returns_ready_future_for_reached_deadline() {
         .at(deadline)
         .expect("reached deadline should register successfully");
 
-    future.await.expect("Tokio timer should complete");
+    let mut future = future;
+    assert!(matches!(poll_once(future.as_mut()), Poll::Ready(Ok(()))));
 }
 
 #[tokio::test]
