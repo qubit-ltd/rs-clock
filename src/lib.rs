@@ -44,6 +44,9 @@
 
 pub(crate) mod internal;
 
+#[cfg(test)]
+mod tests;
+
 pub mod error;
 pub mod monotonic;
 pub mod sleep;

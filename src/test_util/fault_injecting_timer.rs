@@ -8,6 +8,7 @@
 //! Defines a Timer that deterministically injects configured failures.
 
 use std::io;
+
 use qubit_atomic::atomic::primitive::AtomicUsize;
 
 use super::TimerFailurePoint;

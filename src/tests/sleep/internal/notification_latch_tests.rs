@@ -6,26 +6,13 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
-#[cfg(all(loom, feature = "loom-model"))]
 use loom::model;
-#[cfg(all(loom, feature = "loom-model"))]
 use loom::sync::Arc;
-#[cfg(all(loom, feature = "loom-model"))]
 use loom::thread;
-#[cfg(all(loom, feature = "loom-model"))]
-use qubit_atomic_loom::LoomAtomicBool as AtomicBool;
-#[cfg(all(loom, feature = "loom-model"))]
-use qubit_atomic_loom::RmwOrder;
 
-#[cfg(all(loom, feature = "loom-model"))]
-#[path = "../../../src/sleep/internal/notification_latch.rs"]
-mod notification_latch;
-
-#[cfg(all(loom, feature = "loom-model"))]
-use notification_latch::NotificationLatch;
+use crate::sleep::internal::notification_latch::NotificationLatch;
 
 /// Verifies a notification racing with a take is observed exactly once.
-#[cfg(all(loom, feature = "loom-model"))]
 #[test]
 fn test_loom_notification_latch_preserves_notify_racing_with_take() {
     model(|| {
@@ -47,7 +34,6 @@ fn test_loom_notification_latch_preserves_notify_racing_with_take() {
 }
 
 /// Verifies concurrent notifications coalesce into one latched observation.
-#[cfg(all(loom, feature = "loom-model"))]
 #[test]
 fn test_loom_notification_latch_coalesces_concurrent_notifications() {
     model(|| {

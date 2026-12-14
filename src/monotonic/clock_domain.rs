@@ -7,10 +7,11 @@
 // =============================================================================
 //! Defines unique monotonic clock domains.
 
-use qubit_atomic::atomic::primitive::AtomicU64;
 use std::fmt::Display;
 use std::fmt::Formatter;
 use std::num::NonZeroU64;
+
+use qubit_atomic::atomic::primitive::AtomicU64;
 
 /// Next unallocated clock domain identifier; zero marks exhaustion.
 static NEXT_CLOCK_DOMAIN: AtomicU64 = AtomicU64::const_new(1);
@@ -55,24 +56,6 @@ fn allocate_clock_domain_identifier(next: &AtomicU64) -> u64 {
     next.relaxed()
         .try_fetch_update(next_identifier_state)
         .expect("monotonic clock domain identifiers exhausted")
-}
-
-#[cfg(test)]
-mod tests {
-    use std::panic::catch_unwind;
-
-    use super::allocate_clock_domain_identifier;
-    use super::AtomicU64;
-
-    #[test]
-    fn test_allocate_clock_domain_identifier_exhaustion_is_terminal() {
-        let next = AtomicU64::new(u64::MAX);
-        assert_eq!(u64::MAX, allocate_clock_domain_identifier(&next));
-        for _ in 0..2 {
-            assert!(catch_unwind(|| allocate_clock_domain_identifier(&next)).is_err());
-            assert_eq!(0, next.load_relaxed());
-        }
-    }
 }
 
 /// Identifies one monotonic clock timeline within this process.
@@ -142,5 +125,23 @@ impl Display for ClockDomain {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         let Self(identifier) = self;
         identifier.fmt(formatter)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::panic::catch_unwind;
+
+    use super::AtomicU64;
+    use super::allocate_clock_domain_identifier;
+
+    #[test]
+    fn test_allocate_clock_domain_identifier_exhaustion_is_terminal() {
+        let next = AtomicU64::new(u64::MAX);
+        assert_eq!(u64::MAX, allocate_clock_domain_identifier(&next));
+        for _ in 0..2 {
+            assert!(catch_unwind(|| allocate_clock_domain_identifier(&next)).is_err());
+            assert_eq!(0, next.load_relaxed());
+        }
     }
 }

@@ -6,13 +6,12 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
-use qubit_atomic::atomic::primitive::AtomicUsize;
 use std::future::Future;
 use std::pin::pin;
-use std::sync::mpsc::sync_channel;
-use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
 use std::sync::Weak;
+use std::sync::mpsc::SyncSender;
+use std::sync::mpsc::sync_channel;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
@@ -20,6 +19,7 @@ use std::task::Waker;
 use std::thread;
 use std::time::Duration;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_clock::BlockingSleeper;
 use qubit_clock::ManualMonotonicClock;
 use qubit_clock::MonotonicClock;
@@ -100,7 +100,7 @@ fn test_manual_waiter_future_is_ready_when_count_is_already_satisfied() {
 fn test_manual_waiter_future_observes_blocking_adapter_registration() {
     let clock = Arc::new(ManualMonotonicClock::new());
     let sleeper = BlockingSleeper::new(clock.new_timer());
-    let mut waiter = Box::pin(clock.wait_for_waiters_async(1));
+    let mut waiter = pin!(clock.wait_for_waiters_async(1));
     let wake_counter = Arc::new(WakeCounter::default());
     let waker = Waker::from(Arc::clone(&wake_counter));
     let mut context = Context::from_waker(&waker);
@@ -150,7 +150,7 @@ fn test_manual_waiter_future_replaces_registered_waker() {
     let second_waker = Waker::from(Arc::clone(&second_counter));
     let mut first_context = Context::from_waker(&first_waker);
     let mut second_context = Context::from_waker(&second_waker);
-    let mut waiter = Box::pin(clock.wait_for_waiters_async(1));
+    let mut waiter = pin!(clock.wait_for_waiters_async(1));
     assert_eq!(Poll::Pending, waiter.as_mut().poll(&mut first_context));
     assert_eq!(Poll::Pending, waiter.as_mut().poll(&mut second_context));
 
@@ -201,7 +201,7 @@ fn test_manual_waiter_future_reuses_registered_waker() {
     let wake_counter = Arc::new(WakeCounter::default());
     let waker = Waker::from(Arc::clone(&wake_counter));
     let mut context = Context::from_waker(&waker);
-    let mut waiter = Box::pin(clock.wait_for_waiters_async(1));
+    let mut waiter = pin!(clock.wait_for_waiters_async(1));
 
     assert_eq!(Poll::Pending, waiter.as_mut().poll(&mut context));
     assert_eq!(Poll::Pending, waiter.as_mut().poll(&mut context));
@@ -257,7 +257,7 @@ fn test_manual_waiter_future_latches_reached_count_before_waiter_drops() {
     let wake_counter = Arc::new(WakeCounter::default());
     let waker = Waker::from(Arc::clone(&wake_counter));
     let mut context = Context::from_waker(&waker);
-    let mut waiter = Box::pin(clock.wait_for_waiters_async(1));
+    let mut waiter = pin!(clock.wait_for_waiters_async(1));
     assert_eq!(Poll::Pending, waiter.as_mut().poll(&mut context));
 
     let sleep = timer
@@ -278,8 +278,8 @@ fn test_blocking_adapter_registration_cleans_up_after_observer_waker_panics() {
     let counting_waker = Waker::from(Arc::clone(&wake_counter));
     let mut panic_context = Context::from_waker(&panic_waker);
     let mut counting_context = Context::from_waker(&counting_waker);
-    let mut panic_observer = Box::pin(clock.wait_for_waiters_async(1));
-    let mut counting_observer = Box::pin(clock.wait_for_waiters_async(1));
+    let mut panic_observer = pin!(clock.wait_for_waiters_async(1));
+    let mut counting_observer = pin!(clock.wait_for_waiters_async(1));
     assert_eq!(Poll::Pending, panic_observer.as_mut().poll(&mut panic_context),);
     assert_eq!(Poll::Pending, counting_observer.as_mut().poll(&mut counting_context),);
 

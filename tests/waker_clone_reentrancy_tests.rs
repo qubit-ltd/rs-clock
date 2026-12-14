@@ -51,12 +51,14 @@ unsafe fn clone_raw(data: *const ()) -> RawWaker {
 }
 
 unsafe fn wake_raw(data: *const ()) {
-    // SAFETY: wake consumes exactly the strong reference transferred by RawWaker.
+    // SAFETY: wake consumes exactly the strong reference transferred by
+    // RawWaker.
     unsafe { drop_raw(data) };
 }
 
 unsafe fn wake_by_ref_raw(data: *const ()) {
-    // SAFETY: the caller guarantees a live RawWaker reference for this callback.
+    // SAFETY: the caller guarantees a live RawWaker reference for this
+    // callback.
     let data = unsafe { &*data.cast::<CallbackData>() };
     data.reenter();
 }
@@ -133,7 +135,8 @@ fn test_clone_callback_reenters_manual_clock_in_child() {
 
     assert!(sleep.as_mut().poll(&mut context).is_pending());
     // Polling again with the same task waker exercises the will_wake hit path;
-    // the unused candidate must still be dropped after releasing the clock lock.
+    // the unused candidate must still be dropped after releasing the clock
+    // lock.
     assert!(sleep.as_mut().poll(&mut context).is_pending());
     assert!(waiter_observer.as_mut().poll(&mut context).is_pending());
     assert!(deadline_observer.as_mut().poll(&mut context).is_ready());

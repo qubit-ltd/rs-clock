@@ -7,8 +7,14 @@
 // =============================================================================
 //! Internal synchronization helpers for blocking sleep.
 
-use qubit_atomic::RmwOrder;
-use qubit_atomic::atomic::primitive::AtomicBool;
+#[cfg(not(all(test, loom, feature = "loom-model")))]
+pub(crate) use qubit_atomic::RmwOrder;
+#[cfg(not(all(test, loom, feature = "loom-model")))]
+pub(crate) use qubit_atomic::atomic::primitive::AtomicBool;
+#[cfg(all(test, loom, feature = "loom-model"))]
+pub(crate) use qubit_atomic_loom::LoomAtomicBool as AtomicBool;
+#[cfg(all(test, loom, feature = "loom-model"))]
+pub(crate) use qubit_atomic_loom::RmwOrder;
 
 pub(crate) mod notification_latch;
 mod thread_waker;
