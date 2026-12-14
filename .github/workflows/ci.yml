@@ -25,3 +25,30 @@ jobs:
       pages: write
       id-token: write
     uses: qubit-ltd/rs-infra-ci/.github/workflows/github-ci.yml@main
+
+  atomic-loom:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      RS_ATOMIC_REVISION: 2cc8150f019ba8827ece1d88327a8aa46af84f12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        with:
+          toolchain: 1.100.1
+      - name: Check out atomic source
+        shell: bash
+        run: |
+          test ! -e ../rs-atomic
+          git init ../rs-atomic
+          git -C ../rs-atomic remote add origin https://github.com/qubit-ltd/rs-atomic.git
+          git -C ../rs-atomic fetch --depth 1 origin "$RS_ATOMIC_REVISION"
+          git -C ../rs-atomic checkout --detach FETCH_HEAD
+          test "$(git -C ../rs-atomic rev-parse HEAD)" = "$RS_ATOMIC_REVISION"
+          test -f ../rs-atomic/Cargo.toml
+          test -f ../rs-atomic/loom/Cargo.toml
+      - name: Run Loom models
+        env:
+          RUSTFLAGS: --cfg loom
+        run: cargo +1.100.1 test --locked --features loom-model loom

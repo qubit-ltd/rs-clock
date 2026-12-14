@@ -410,10 +410,12 @@ cargo bench --bench tokio_timer --features tokio
 `Sleep`、保留的旧版逐截止时间哨兵和共享哨兵实现。
 
 `BlockingSleeper`、`StdTimer` 与手动定时器登记表的同步状态机还提供直接覆盖生产
-算法的 Loom 模型。使用以下命令运行全部模型：
+算法的 Loom 模型。运行这些模型需要在相邻目录检出 `rs-atomic` 源码，提交为
+`2cc8150f019ba8827ece1d88327a8aa46af84f12`；模型包仅用于本地源码测试。使用以下命令
+运行全部模型：
 
 ```bash
-RUSTFLAGS="--cfg loom" cargo test --release --all-features loom
+RUSTFLAGS="--cfg loom" cargo +1.100.1 test --locked --features loom-model loom
 ```
 
 Loom 模型测试名称都包含 `loom`。共享 CI 脚本会先发现模型再执行；如果一个模型都未

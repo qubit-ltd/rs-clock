@@ -464,10 +464,13 @@ deadlines.
 
 The synchronization state machines used by `BlockingSleeper`, `StdTimer`, and
 the manual timer registry also have Loom models that exercise their production
-algorithms. Run every model with:
+algorithms. Running these models requires an adjacent checkout of the
+`rs-atomic` source at revision
+`2cc8150f019ba8827ece1d88327a8aa46af84f12`; the model package is intended for
+local source testing only. Run every model with:
 
 ```bash
-RUSTFLAGS="--cfg loom" cargo test --release --all-features loom
+RUSTFLAGS="--cfg loom" cargo +1.100.1 test --locked --features loom-model loom
 ```
 
 Loom model test names contain `loom`. The shared CI check discovers that set
