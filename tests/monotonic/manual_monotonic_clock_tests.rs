@@ -494,6 +494,44 @@ fn test_manual_monotonic_clock_wait_for_waiters_times_out() {
     assert!(!clock.wait_for_waiters(1, Duration::from_millis(1)));
 }
 
+#[test]
+fn test_manual_monotonic_clock_wait_for_waiters_zero_timeout_returns_false() {
+    let clock = ManualMonotonicClock::new();
+
+    assert!(!clock.wait_for_waiters(1, Duration::ZERO));
+    assert_eq!(0, clock.pending_waiters());
+}
+
+#[test]
+fn test_manual_monotonic_clock_wait_for_waiters_times_out_during_churn() {
+    let clock = Arc::new(ManualMonotonicClock::new());
+    let timer = clock.new_timer();
+    let (stop_sender, stop_receiver) = mpsc::channel();
+    let (started_sender, started_receiver) = mpsc::channel();
+    let worker = thread::spawn(move || {
+        started_sender.send(()).expect("test should still be waiting");
+        while stop_receiver.try_recv().is_err() {
+            let waiter = timer
+                .after(Duration::from_secs(60))
+                .expect("short manual timer should register");
+            drop(waiter);
+        }
+    });
+
+    started_receiver
+        .recv_timeout(Duration::from_secs(1))
+        .expect("waiter churn thread should start");
+    let started_at = Instant::now();
+    let reached = clock.wait_for_waiters(2, Duration::from_millis(20));
+    let elapsed = started_at.elapsed();
+    stop_sender.send(()).expect("churn thread should still be active");
+    worker.join().expect("waiter churn thread should finish");
+
+    assert!(!reached);
+    assert!(elapsed < Duration::from_secs(2), "wait exceeded its real-time guard: {elapsed:?}");
+    assert_eq!(0, clock.pending_waiters());
+}
+
 /// Verifies that an already satisfied waiter count needs no real-time wait.
 #[test]
 fn test_manual_monotonic_clock_wait_for_waiters_is_already_satisfied() {
