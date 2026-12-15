@@ -33,6 +33,8 @@ impl Wake for WakeCounter {
 
 struct DropPanickingWake(Arc<StdAtomicUsize>);
 
+// The fixture tests destructor panics; waking must not alter that behavior.
+#[allow(clippy::manual_noop_waker)]
 impl Wake for DropPanickingWake {
     fn wake(self: Arc<Self>) {}
 }
@@ -163,9 +165,10 @@ fn test_manual_timer_future_remains_ready_after_waker_destructor_panics() {
         .expect("manual timer registration should succeed");
     let drops = Arc::new(StdAtomicUsize::new(0));
     let waker = Waker::from(Arc::new(DropPanickingWake(Arc::clone(&drops))));
-    let mut context = Context::from_waker(&waker);
-    assert!(future.as_mut().poll(&mut context).is_pending());
-    drop(context);
+    {
+        let mut context = Context::from_waker(&waker);
+        assert!(future.as_mut().poll(&mut context).is_pending());
+    }
     drop(waker);
 
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
