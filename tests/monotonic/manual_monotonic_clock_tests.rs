@@ -15,6 +15,7 @@ use std::task::Poll;
 use std::task::Waker;
 use std::thread;
 use std::time::Duration;
+use std::time::Instant;
 use std::time::UNIX_EPOCH;
 
 use qubit_clock::BlockingSleeper;
@@ -357,11 +358,13 @@ fn test_manual_monotonic_clock_waiter_driver_times_out() {
 #[test]
 fn test_manual_monotonic_clock_waiter_driver_waits_for_guard_timeout() {
     let clock = ManualMonotonicClock::new();
+    let start = Instant::now();
 
     assert_eq!(
         None,
         clock.advance_to_next_deadline_after_waiters(1, Duration::from_millis(100),),
     );
+    assert!(start.elapsed() >= Duration::from_millis(100));
     assert_eq!(Duration::ZERO, clock.now().elapsed_since_origin());
 }
 
