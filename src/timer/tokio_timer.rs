@@ -32,6 +32,8 @@ use crate::timer::internal::tokio_runtime_liveness::TokioRuntimeLiveness;
 use crate::timer::internal::tokio_runtime_liveness_registry::TokioRuntimeLivenessRegistry;
 use crate::timer::internal::tokio_timer_future::TokioTimerFuture;
 
+const MAX_TOKIO_SAFE_RELATIVE_DURATION: Duration = Duration::from_millis(u64::MAX - 2);
+
 #[cfg(coverage)]
 thread_local! {
     static PANIC_NEXT_SLEEP_POLL: Cell<bool> = const { Cell::new(false) };
@@ -245,9 +247,25 @@ impl TokioTimer {
         if deadline <= now {
             return Ok(Box::pin(std::future::ready(Ok(()))));
         }
-        // Tokio rounds future deadlines up to millisecond ticks by adding
-        // 999999ns during the first sleep poll. Reject deadlines whose rounded
-        // instant would overflow before returning a future that can panic.
+        // Tokio 1.54.2's time wheel has a MAX_SAFE_MILLIS_DURATION of
+        // u64::MAX - 2 milliseconds. TimeSource::deadline_to_tick adds
+        // 999_999ns, rounds down to milliseconds, and clamps to that limit.
+        // Consequently, any relative duration greater than this limit (starting
+        // at +1ns) silently saturates on the first poll and can become ready
+        // early when virtual time reaches the saturated tick. Reject such
+        // durations at registration to prevent that single-call
+        // early-completion path while preserving normal schedules through
+        // i64::MAX + 1ms (and durations up to roughly 584 million years).
+        // Tokio does not expose the time driver's start instant, so if paused
+        // virtual time has already advanced near u64::MAX milliseconds before
+        // registration, its cumulative internal tick can still saturate.
+        if deadline.saturating_duration_since(now) > MAX_TOKIO_SAFE_RELATIVE_DURATION {
+            return Err(TimeError::InstantOverflow);
+        }
+        // Keep the checked rounding headroom: on platforms whose native Instant
+        // range is narrower than Tokio's time-wheel limit, this catches
+        // overflow caused by Tokio's 999_999ns first-poll rounding before it
+        // can panic.
         deadline
             .checked_add(Duration::from_nanos(999_999))
             .ok_or(TimeError::InstantOverflow)?;

@@ -108,27 +108,28 @@ async fn test_tokio_timer_first_poll_waits_for_rounded_native_tick() {
     assert!(matches!(poll_once(future.as_mut()), Poll::Ready(Ok(()))));
 }
 
-/// Reproduces Tokio's saturated tick completing a later logical deadline early.
+/// Rejects deadlines beyond Tokio's safe wheel range and checks its boundary.
 #[tokio::test(start_paused = true)]
-#[ignore = "known Tokio tick saturation issue; run explicitly to reproduce"]
 async fn test_tokio_timer_does_not_fire_before_saturated_deadline() {
     let timer = TokioTimer::current();
-    let now = tokio::time::Instant::now();
-    let tick_limit_ms = u64::MAX - 2;
-    let duration = Duration::from_millis(u64::MAX);
-    let logical_deadline = now + duration;
-    let mut future = timer.after(duration).expect("deadline should be representable");
+    let clock = timer.clock();
+    let now = clock.now();
+    let safe_duration = Duration::from_millis(u64::MAX - 2);
+    let first_saturated_duration = safe_duration + Duration::from_nanos(1);
+    let beyond_wheel_duration = Duration::from_millis(u64::MAX);
 
-    tokio::time::advance(Duration::from_millis(tick_limit_ms)).await;
+    for duration in [first_saturated_duration, beyond_wheel_duration] {
+        let deadline = MonotonicInstant::new(now.domain(), now.elapsed_since_origin() + duration);
+        assert!(matches!(timer.after(duration), Err(TimeError::InstantOverflow)));
+        assert!(matches!(timer.at(deadline), Err(TimeError::InstantOverflow)));
+    }
 
-    assert!(
-        tokio::time::Instant::now() < logical_deadline,
-        "the virtual clock must still be before the logical deadline",
-    );
-    assert!(
-        matches!(poll_once(future.as_mut()), Poll::Pending),
-        "a saturated Tokio tick must not complete the later logical deadline",
-    );
+    let deadline = MonotonicInstant::new(now.domain(), now.elapsed_since_origin() + safe_duration);
+    let mut future = timer.at(deadline).expect("the safe wheel limit should register");
+    tokio::time::advance(Duration::from_millis(u64::MAX - 3)).await;
+    assert!(matches!(poll_once(future.as_mut()), Poll::Pending));
+    tokio::time::advance(Duration::from_millis(1)).await;
+    assert!(matches!(poll_once(future.as_mut()), Poll::Ready(Ok(()))));
 }
 
 /// Polls one timer future without allowing the executor to advance time.
@@ -178,7 +179,12 @@ async fn test_tokio_timer_rejects_rounding_overflow_at_registration() {
 
     assert!(matches!(timer.at(unsafe_deadline), Err(TimeError::InstantOverflow)));
     assert!(matches!(timer.after(unsafe_offset), Err(TimeError::InstantOverflow)));
-    let safe_offset = native_max - Duration::from_nanos(999_999);
+    // Linux Instant has roughly 9.22e18 seconds of remaining range, far beyond
+    // Tokio 1.54.2's u64::MAX - 2ms wheel limit (~1.84e16 seconds).
+    // Registration enforces that wheel limit to prevent silent saturation and
+    // early readiness; on platforms with a narrower Instant range, the
+    // 999_999ns rounding margin remains the governing boundary.
+    let safe_offset = (native_max - Duration::from_nanos(999_999)).min(Duration::from_millis(u64::MAX - 2));
     assert!(
         native_now
             .checked_add(safe_offset + Duration::from_nanos(999_999))
