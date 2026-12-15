@@ -94,7 +94,10 @@ impl Future for TokioTimerFuture {
             this.sleep.as_mut().poll(context)
         })) {
             Ok(Poll::Pending) => Poll::Pending,
-            Ok(Poll::Ready(())) => Poll::Ready(Ok(())),
+            Ok(Poll::Ready(())) => {
+                this.shutdown.unregister();
+                Poll::Ready(Ok(()))
+            }
             Err(payload) => {
                 if this.liveness.is_shutdown() {
                     runtime_shutdown()

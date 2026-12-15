@@ -45,11 +45,17 @@ impl TokioRuntimeShutdownRegistration {
     pub(crate) fn poll(&mut self, waker: &Waker) -> bool {
         self.state.register(&mut self.id, waker)
     }
+
+    /// Removes this observer while retaining the shared shutdown state.
+    #[inline]
+    pub(crate) fn unregister(&mut self) {
+        self.state.cancel(self.id.take());
+    }
 }
 
 impl Drop for TokioRuntimeShutdownRegistration {
     /// Cancels this observer's registered waker.
     fn drop(&mut self) {
-        self.state.cancel(self.id.take());
+        self.unregister();
     }
 }

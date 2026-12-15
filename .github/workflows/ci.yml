@@ -66,6 +66,8 @@ jobs:
           test "$(git -C ../rs-atomic rev-parse HEAD)" = "$RS_ATOMIC_REVISION"
           test -f ../rs-atomic/Cargo.toml
           test -f ../rs-atomic/loom/Cargo.toml
+      - name: Validate locked dependency graph
+        run: ./scripts/check-locked-dependencies.sh
       - name: Install cargo-llvm-cov
         run: cargo +1.100.1 install cargo-llvm-cov --version 0.9.4 --locked
       - name: Check centralized infrastructure snapshot
@@ -79,4 +81,4 @@ jobs:
       - name: Run independent CI task plan
         env:
           RS_INFRA_REUSE_CARGO_TARGET_DIR: "1"
-        run: ./.infra/bin/ci-check.sh --only=style,clippy,coverage-cfg-clippy,verify,strict-doc,readme,release-build,feature-matrix,loom,coverage,audit
+        run: ./scripts/ci-check.sh --only=style,clippy,coverage-cfg-clippy,verify,strict-doc,readme,release-build,feature-matrix,loom,coverage,audit

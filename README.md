@@ -145,10 +145,10 @@ cargo test
 cargo test --all-features
 
 # Project CI checks
-./.infra/bin/ci-check.sh
+./scripts/ci-check.sh
 
 # Check code coverage
-./.infra/bin/coverage.sh
+./scripts/coverage.sh
 ```
 
 ## License
@@ -162,7 +162,7 @@ full license text.
 
 Contributions are welcome. Please follow the Rust API guidelines, keep public
 API documentation and tests current, and run `./.infra/bin/align-ci.sh` to format code and
-`./.infra/bin/ci-check.sh` to satisfy CI requirements before submitting a pull request.
+`./scripts/ci-check.sh` to satisfy CI requirements before submitting a pull request.
 
 ## Author
 

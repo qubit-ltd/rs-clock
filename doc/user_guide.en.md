@@ -230,10 +230,15 @@ Clock samples and `Sleep` creation briefly enter the retained handle, regardless
 of the caller's ambient runtime. A returned timer future may therefore be
 polled by another thread or runtime context. Deadline progress still belongs to
 the target runtime: its `Runtime` owner must remain alive and its time driver
-must be driven until the future completes. A future deadline on a runtime
-without time enabled returns `TimerUnavailableError::TimeDriverDisabled`.
-An already reached deadline returns an immediately ready future and needs no
-time driver. Dropping a pending future cancels that wait.
+must be driven until the future completes. Registering a future deadline on
+a runtime without time enabled fails immediately with
+`TimerUnavailableError::TimeDriverDisabled`, wrapped in
+`TimeError::TimerUnavailable`. If the runtime shuts down while a timer future
+is pending, polling that future returns
+`TimerUnavailableError::RuntimeShuttingDown`, also wrapped in
+`TimeError::TimerUnavailable`. An already reached deadline returns an
+immediately ready future and needs no time driver. Dropping a pending future
+cancels that wait.
 
 Tokio `Sleep` uses millisecond-level scheduling granularity rather than
 high-resolution timing. `TokioTimer` preserves the full logical `Duration`,
@@ -249,7 +254,7 @@ additional first-poll rounding margin can each fail with
 
 Tokio currently provides no public `Handle` capability query for the time
 driver. It reports a disabled driver by panicking during future-sleep creation.
-`TokioTimer` uses `catch_unwind` to convert that condition into
+`TokioTimer` uses `catch_unwind` to convert that registration failure into
 `TimeDriverDisabled` when unwinding is enabled, but the process panic hook runs
 before the catch and can still log or observe it. A `panic = "abort"` build
 cannot recover. Replacing the process-global hook temporarily would race with

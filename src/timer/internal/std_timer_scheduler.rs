@@ -135,6 +135,7 @@ impl StdTimerScheduler {
     /// exhausted, or an internal scheduler index invariant is violated.
     pub(crate) fn register(self: &Arc<Self>, deadline: Instant, waiter: Arc<StdTimerWaiter>) -> Result<u64, TimeError> {
         let mut state = self.lock_state();
+        state.assert_worker_generation_available();
         let previous_deadline = state.next_deadline();
         let waiter_id = state.register(deadline, waiter);
         let next_deadline_changed = state.next_deadline() != previous_deadline;

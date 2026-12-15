@@ -10,6 +10,8 @@ use std::io;
 use std::time::Duration;
 
 use qubit_clock::ClockDomain;
+use qubit_clock::ManualMonotonicClock;
+use qubit_clock::MonotonicClock;
 use qubit_clock::TimeError;
 use qubit_clock::TimerUnavailableError;
 
@@ -38,14 +40,20 @@ fn test_time_error_other_variants_display() {
         }
         .to_string(),
     );
+    let error = invalid_instant_order_error();
     assert_eq!(
-        "instant at 2s cannot be earlier than current instant at 1s",
-        TimeError::InvalidInstantOrder {
-            current_elapsed: Duration::from_secs(1),
-            earlier_elapsed: Duration::from_secs(2),
-        }
-        .to_string(),
+        "instant at 1s cannot be earlier than supplied instant at 2s",
+        error.to_string(),
     );
+    let TimeError::InvalidInstantOrder {
+        current_elapsed,
+        earlier_elapsed,
+    } = error
+    else {
+        panic!("reverse duration_since should report InvalidInstantOrder");
+    };
+    assert_eq!(Duration::from_secs(1), current_elapsed);
+    assert_eq!(Duration::from_secs(2), earlier_elapsed);
     assert_eq!(
         "monotonic timer is unavailable: timer backend 'test' is unavailable: \
          offline",
@@ -57,6 +65,14 @@ fn test_time_error_other_variants_display() {
         }
         .to_string(),
     );
+}
+
+fn invalid_instant_order_error() -> TimeError {
+    let clock = ManualMonotonicClock::new();
+    let origin = clock.now();
+    let current = origin.checked_add(Duration::from_secs(1)).expect("instant should fit");
+    let earlier = origin.checked_add(Duration::from_secs(2)).expect("instant should fit");
+    current.duration_since(earlier).expect_err("reverse order is invalid")
 }
 
 #[test]
