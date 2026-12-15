@@ -92,5 +92,7 @@ fn test_std_timer_scheduler_state_completes_many_deadlines() {
             .recv_timeout(remaining)
             .expect("every equal-deadline waiter should complete within the guard");
     }
-    waiters.into_iter().for_each(|waiter| waiter.join().expect("timer waiter should finish"));
+    waiters
+        .into_iter()
+        .for_each(|waiter| waiter.join().expect("timer waiter should finish"));
 }

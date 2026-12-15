@@ -49,7 +49,8 @@ unsafe fn clone_deadline_waker(data: *const ()) -> RawWaker {
 }
 
 unsafe fn drop_deadline_waker(data: *const ()) {
-    // SAFETY: This vtable operation consumes the unique pointer from a RawWaker.
+    // SAFETY: This vtable operation consumes the unique pointer from a
+    // RawWaker.
     drop(unsafe { Box::from_raw(data.cast_mut().cast::<DeadlineCloneState>()) });
 }
 
@@ -282,15 +283,16 @@ fn test_manual_deadline_future_retains_selected_deadline_after_waker_destructor_
     let clock = ManualMonotonicClock::new_shared();
     let timer = clock.new_timer();
     let mut observer = Box::pin(clock.wait_for_next_deadline_async());
-    let _deadline = timer
-        .after(Duration::from_secs(2))
-        .expect("deadline should register");
+    let _deadline = timer.after(Duration::from_secs(2)).expect("deadline should register");
     let drops = Arc::new(AtomicUsize::new(0));
     let waker = deadline_waker(Arc::clone(&drops));
     let mut context = Context::from_waker(&waker);
 
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| observer.as_mut().poll(&mut context)));
-    assert!(result.is_err(), "candidate destructor should panic after selection is committed");
+    assert!(
+        result.is_err(),
+        "candidate destructor should panic after selection is committed"
+    );
     assert_eq!(1, drops.load_seq_cst());
     let Poll::Ready(deadline) = observer.as_mut().poll(&mut Context::from_waker(Waker::noop())) else {
         panic!("selected deadline should remain ready after unwind");

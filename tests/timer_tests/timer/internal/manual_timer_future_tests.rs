@@ -11,10 +11,10 @@ use std::sync::atomic::AtomicUsize as StdAtomicUsize;
 use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
-use std::task::Wake;
-use std::task::Waker;
 use std::task::RawWaker;
 use std::task::RawWakerVTable;
+use std::task::Wake;
+use std::task::Waker;
 use std::time::Duration;
 
 use qubit_atomic::atomic::primitive::AtomicUsize;
@@ -57,7 +57,8 @@ impl Drop for CloneDropState {
 }
 
 unsafe fn clone_drop_raw_waker(data: *const ()) -> RawWaker {
-    // SAFETY: Every vtable pointer is created from a live `Box<CloneDropState>`.
+    // SAFETY: Every vtable pointer is created from a live
+    // `Box<CloneDropState>`.
     let state = unsafe { &*data.cast::<CloneDropState>() };
     let clone = Box::new(CloneDropState {
         drops: Arc::clone(&state.drops),
@@ -67,12 +68,14 @@ unsafe fn clone_drop_raw_waker(data: *const ()) -> RawWaker {
 }
 
 unsafe fn consume_clone_drop_waker(data: *const ()) {
-    // SAFETY: `clone_drop_waker` transfers this unique boxed pointer to a RawWaker.
+    // SAFETY: `clone_drop_waker` transfers this unique boxed pointer to a
+    // RawWaker.
     drop(unsafe { Box::from_raw(data.cast_mut().cast::<CloneDropState>()) });
 }
 
 unsafe fn wake_clone_drop_waker(data: *const ()) {
-    // SAFETY: A consuming wake owns the unique pointer supplied by its RawWaker.
+    // SAFETY: A consuming wake owns the unique pointer supplied by its
+    // RawWaker.
     unsafe { consume_clone_drop_waker(data) };
 }
 
@@ -166,11 +169,16 @@ fn test_manual_timer_future_remains_ready_after_waker_destructor_panics() {
     drop(waker);
 
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        clock.advance(Duration::from_secs(3)).expect("manual time should advance");
+        clock
+            .advance(Duration::from_secs(3))
+            .expect("manual time should advance");
     }));
     assert!(result.is_err(), "waker destructor should panic during notification");
     assert_eq!(1, drops.load(Ordering::SeqCst));
-    assert!(matches!(future.as_mut().poll(&mut Context::from_waker(Waker::noop())), Poll::Ready(Ok(()))));
+    assert!(matches!(
+        future.as_mut().poll(&mut Context::from_waker(Waker::noop())),
+        Poll::Ready(Ok(()))
+    ));
     drop(future);
     assert_eq!(1, drops.load(Ordering::SeqCst));
 }
@@ -182,15 +190,23 @@ fn test_manual_timer_future_latches_ready_before_candidate_destructor_panics() {
     let mut future = timer
         .after(Duration::from_secs(3))
         .expect("manual timer registration should succeed");
-    clock.advance(Duration::from_secs(3)).expect("manual time should advance");
+    clock
+        .advance(Duration::from_secs(3))
+        .expect("manual time should advance");
     let drops = Arc::new(StdAtomicUsize::new(0));
     let waker = clone_drop_waker(Arc::clone(&drops));
     let mut context = Context::from_waker(&waker);
 
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.as_mut().poll(&mut context)));
-    assert!(result.is_err(), "candidate destructor should panic after Ready is committed");
+    assert!(
+        result.is_err(),
+        "candidate destructor should panic after Ready is committed"
+    );
     assert_eq!(1, drops.load(Ordering::SeqCst));
-    assert!(matches!(future.as_mut().poll(&mut Context::from_waker(Waker::noop())), Poll::Ready(Ok(()))));
+    assert!(matches!(
+        future.as_mut().poll(&mut Context::from_waker(Waker::noop())),
+        Poll::Ready(Ok(()))
+    ));
     drop(future);
     assert_eq!(1, drops.load(Ordering::SeqCst));
 }

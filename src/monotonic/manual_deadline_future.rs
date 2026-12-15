@@ -68,7 +68,8 @@ pub struct ManualDeadlineFuture {
     clock: Arc<ManualMonotonicClock>,
     /// Identifier of the registered deadline observer.
     observer_id: Option<u64>,
-    /// Deadline selected before completion, retained if retiring its Waker panics.
+    /// Deadline selected before completion, retained if retiring its Waker
+    /// panics.
     completed_deadline: Option<MonotonicInstant>,
 }
 

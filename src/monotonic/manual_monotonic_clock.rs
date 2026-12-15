@@ -567,7 +567,11 @@ impl ManualMonotonicClock {
         context: &Context<'_>,
     ) -> (Poll<MonotonicInstant>, Option<Waker>, Option<Waker>) {
         let (poll_result, replaced_waker, candidate) = self.time_domain.poll_deadline_observer(observer_id, context);
-        (poll_result.map(|elapsed| MonotonicInstant::new(self.domain, elapsed)), replaced_waker, candidate)
+        (
+            poll_result.map(|elapsed| MonotonicInstant::new(self.domain, elapsed)),
+            replaced_waker,
+            candidate,
+        )
     }
 
     /// Polls an asynchronous observer of the total waiter count.
