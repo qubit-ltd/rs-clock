@@ -8,13 +8,14 @@
 
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
 use std::task::Waker;
 use std::time::Duration;
+
+use qubit_atomic::RmwOrder;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 
 use crate::timer::internal::tokio_runtime_liveness::TokioRuntimeLiveness;
 use crate::timer::internal::tokio_runtime_shutdown_registration::TokioRuntimeShutdownRegistration;
@@ -30,7 +31,7 @@ impl Wake for Counter {
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        self.0.fetch_add(1, Ordering::SeqCst);
+        self.0.rmw(RmwOrder::SeqCst).fetch_inc();
     }
 }
 
@@ -49,7 +50,7 @@ fn test_shutdown_registration_wakes_and_is_idempotent() {
     state.signal();
     state.signal();
 
-    assert_eq!(counter.0.load(Ordering::SeqCst), 1);
+    assert_eq!(counter.0.load_seq_cst(), 1);
     assert!(registration.poll(&waker));
 }
 
@@ -63,8 +64,8 @@ fn test_shutdown_registration_can_be_cancelled_and_replaced() {
     assert!(!registration.poll(&first_waker));
     assert!(!registration.poll(&second_waker));
     state.signal();
-    assert_eq!(first_counter.0.load(Ordering::SeqCst), 0);
-    assert_eq!(second_counter.0.load(Ordering::SeqCst), 1);
+    assert_eq!(first_counter.0.load_seq_cst(), 0);
+    assert_eq!(second_counter.0.load_seq_cst(), 1);
 
     let cancelled_state = Arc::new(TokioRuntimeShutdownState::new());
     let mut cancelled = TokioRuntimeShutdownRegistration::new(Arc::clone(&cancelled_state));
@@ -72,7 +73,7 @@ fn test_shutdown_registration_can_be_cancelled_and_replaced() {
     assert!(!cancelled.poll(&cancelled_waker));
     drop(cancelled);
     cancelled_state.signal();
-    assert_eq!(cancelled_counter.0.load(Ordering::SeqCst), 0);
+    assert_eq!(cancelled_counter.0.load_seq_cst(), 0);
 }
 
 #[test]
@@ -87,7 +88,7 @@ fn test_shutdown_registration_is_independently_woken_after_panic() {
     assert!(!counting.poll(&counting_waker));
     state.signal();
 
-    assert_eq!(counter.0.load(Ordering::SeqCst), 1);
+    assert_eq!(counter.0.load_seq_cst(), 1);
     assert!(panicking.poll(&panicking_waker));
     assert!(counting.poll(&counting_waker));
 }
@@ -103,7 +104,7 @@ fn test_shutdown_registration_race_is_not_lost() {
     });
     state.signal();
     let shutdown_won_registration = register.join().expect("registration thread should join");
-    assert!(shutdown_won_registration || counter.0.load(Ordering::SeqCst) == 1);
+    assert!(shutdown_won_registration || counter.0.load_seq_cst() == 1);
 }
 
 #[test]
@@ -163,11 +164,7 @@ fn test_timer_future_shutdown_wakes_across_two_runtimes() {
         let _entered = runtime_a.enter();
         assert!(matches!(Pin::as_mut(&mut future).poll(&mut context), Poll::Pending));
     }
-    assert_eq!(
-        0,
-        counter.0.load(Ordering::SeqCst),
-        "pending poll must not wake the task"
-    );
+    assert_eq!(0, counter.0.load_seq_cst(), "pending poll must not wake the task");
     let native_time_before_shutdown = {
         let _entered = runtime_a.enter();
         tokio::time::Instant::now()
@@ -179,10 +176,7 @@ fn test_timer_future_shutdown_wakes_across_two_runtimes() {
         let _entered = runtime_a.enter();
         tokio::time::Instant::now()
     },);
-    assert!(
-        counter.0.load(Ordering::SeqCst) > 0,
-        "B shutdown must wake the timer future"
-    );
+    assert!(counter.0.load_seq_cst() > 0, "B shutdown must wake the timer future");
     let result = {
         let _entered = runtime_a.enter();
         Pin::as_mut(&mut future).poll(&mut context)

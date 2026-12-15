@@ -7,8 +7,6 @@
 // =============================================================================
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize as StdAtomicUsize;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::RawWaker;
@@ -17,6 +15,7 @@ use std::task::Wake;
 use std::task::Waker;
 use std::time::Duration;
 
+use qubit_atomic::RmwOrder;
 use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_clock::ManualMonotonicClock;
 use qubit_clock::ManualTimer;
@@ -31,7 +30,7 @@ impl Wake for WakeCounter {
     }
 }
 
-struct DropPanickingWake(Arc<StdAtomicUsize>);
+struct DropPanickingWake(Arc<AtomicUsize>);
 
 // The fixture tests destructor panics; waking must not alter that behavior.
 #[allow(clippy::manual_noop_waker)]
@@ -41,19 +40,19 @@ impl Wake for DropPanickingWake {
 
 impl Drop for DropPanickingWake {
     fn drop(&mut self) {
-        self.0.fetch_add(1, Ordering::SeqCst);
+        self.0.rmw(RmwOrder::SeqCst).fetch_inc();
         panic!("intentional manual timer waker destructor panic");
     }
 }
 
 struct CloneDropState {
-    drops: Arc<StdAtomicUsize>,
+    drops: Arc<AtomicUsize>,
     panic_on_drop: bool,
 }
 
 impl Drop for CloneDropState {
     fn drop(&mut self) {
-        self.drops.fetch_add(1, Ordering::SeqCst);
+        self.drops.rmw(RmwOrder::SeqCst).fetch_inc();
         assert!(!self.panic_on_drop, "intentional cloned waker destructor panic");
     }
 }
@@ -90,7 +89,7 @@ static CLONE_DROP_WAKER_VTABLE: RawWakerVTable = RawWakerVTable::new(
     consume_clone_drop_waker,
 );
 
-fn clone_drop_waker(drops: Arc<StdAtomicUsize>) -> Waker {
+fn clone_drop_waker(drops: Arc<AtomicUsize>) -> Waker {
     let state = Box::new(CloneDropState {
         drops,
         panic_on_drop: false,
@@ -163,7 +162,7 @@ fn test_manual_timer_future_remains_ready_after_waker_destructor_panics() {
     let mut future = timer
         .after(Duration::from_secs(3))
         .expect("manual timer registration should succeed");
-    let drops = Arc::new(StdAtomicUsize::new(0));
+    let drops = Arc::new(AtomicUsize::new(0));
     let waker = Waker::from(Arc::new(DropPanickingWake(Arc::clone(&drops))));
     {
         let mut context = Context::from_waker(&waker);
@@ -177,13 +176,13 @@ fn test_manual_timer_future_remains_ready_after_waker_destructor_panics() {
             .expect("manual time should advance");
     }));
     assert!(result.is_err(), "waker destructor should panic during notification");
-    assert_eq!(1, drops.load(Ordering::SeqCst));
+    assert_eq!(1, drops.load_seq_cst());
     assert!(matches!(
         future.as_mut().poll(&mut Context::from_waker(Waker::noop())),
         Poll::Ready(Ok(()))
     ));
     drop(future);
-    assert_eq!(1, drops.load(Ordering::SeqCst));
+    assert_eq!(1, drops.load_seq_cst());
 }
 
 #[test]
@@ -196,7 +195,7 @@ fn test_manual_timer_future_latches_ready_before_candidate_destructor_panics() {
     clock
         .advance(Duration::from_secs(3))
         .expect("manual time should advance");
-    let drops = Arc::new(StdAtomicUsize::new(0));
+    let drops = Arc::new(AtomicUsize::new(0));
     let waker = clone_drop_waker(Arc::clone(&drops));
     let mut context = Context::from_waker(&waker);
 
@@ -205,11 +204,11 @@ fn test_manual_timer_future_latches_ready_before_candidate_destructor_panics() {
         result.is_err(),
         "candidate destructor should panic after Ready is committed"
     );
-    assert_eq!(1, drops.load(Ordering::SeqCst));
+    assert_eq!(1, drops.load_seq_cst());
     assert!(matches!(
         future.as_mut().poll(&mut Context::from_waker(Waker::noop())),
         Poll::Ready(Ok(()))
     ));
     drop(future);
-    assert_eq!(1, drops.load(Ordering::SeqCst));
+    assert_eq!(1, drops.load_seq_cst());
 }

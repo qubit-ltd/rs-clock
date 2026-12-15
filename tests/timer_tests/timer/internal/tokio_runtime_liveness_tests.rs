@@ -18,13 +18,13 @@ use std::sync::Mutex;
 use std::sync::OnceLock;
 #[cfg(tokio_unstable)]
 use std::sync::Weak;
-#[cfg(tokio_unstable)]
-use std::sync::atomic::AtomicBool;
-#[cfg(tokio_unstable)]
-use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 
+#[cfg(tokio_unstable)]
+use qubit_atomic::RmwOrder;
+#[cfg(tokio_unstable)]
+use qubit_atomic::atomic::primitive::AtomicBool;
 #[cfg(tokio_unstable)]
 use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_clock::Timer;
@@ -111,7 +111,7 @@ fn test_tokio_runtime_liveness_orphans_task_after_spawn_hook_unwind() {
             *reentrant_future
                 .lock()
                 .expect("reentrant future slot should not be poisoned") = Some(future);
-            if panic_once.swap(false, Ordering::SeqCst) {
+            if panic_once.rmw(RmwOrder::SeqCst).swap(false) {
                 panic!("injected one-time spawn-hook unwind");
             }
         }

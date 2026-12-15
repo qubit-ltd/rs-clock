@@ -7,6 +7,7 @@
 // =============================================================================
 //! Defines a Timer that deterministically injects configured failures.
 
+use std::fmt;
 use std::io;
 
 use qubit_atomic::atomic::primitive::AtomicUsize;
@@ -52,6 +53,28 @@ pub struct FaultInjectingTimer {
     error_factory: Box<dyn Fn() -> TimeError + Send + Sync + 'static>,
     /// Number of valid future-deadline registrations attempted by the fixture.
     registration_count: AtomicUsize,
+}
+
+/// Formats fixture state without requiring the error factory to implement
+/// Debug.
+impl fmt::Debug for FaultInjectingTimer {
+    /// Writes the clock, failure point, and registration count.
+    ///
+    /// # Parameters
+    ///
+    /// * `formatter` - Formatter receiving the Debug representation.
+    ///
+    /// # Returns
+    ///
+    /// The result of writing the structured representation.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("FaultInjectingTimer")
+            .field("clock", &self.clock)
+            .field("failure_point", &self.failure_point)
+            .field("registration_count", &self.registration_count())
+            .finish_non_exhaustive()
+    }
 }
 
 impl FaultInjectingTimer {
