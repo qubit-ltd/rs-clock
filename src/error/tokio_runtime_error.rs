@@ -31,6 +31,7 @@ use tokio::runtime::TryCurrentError;
 /// }
 /// ```
 #[non_exhaustive]
+#[cfg_attr(docsrs, doc(cfg(feature = "tokio")))]
 #[must_use]
 #[derive(Debug, Error)]
 pub enum TokioRuntimeError {

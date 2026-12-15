@@ -252,6 +252,22 @@ rounded native millisecond tick. Native instant conversion and Tokio's
 additional first-poll rounding margin can each fail with
 `TimeError::InstantOverflow` at registration.
 
+With Tokio 1.54.2, `TokioTimer::at` and `after` reject a single relative
+duration greater than `Duration::from_millis(u64::MAX - 2)` (about 584 million
+years) at registration with `TimeError::InstantOverflow`; even one nanosecond
+above the limit is rejected. This prevents the time wheel's single-deadline
+saturation from completing a sleep early. Schedules through `i64::MAX + 1ms`
+and within the safe limit remain supported, subject to native `Instant` range
+and the 999,999-nanosecond rounding check on narrower platforms. Tokio does
+not expose the driver's start instant, so cumulative ticks may still saturate
+if paused virtual time is advanced near `u64::MAX` milliseconds before another
+timer is registered.
+
+With `tokio_unstable`, a user `on_task_spawn` hook that re-enters the timer and
+panics during lazy liveness initialization can leave the liveness sentinel
+task unscheduled. Tokio has not returned its `JoinHandle` at that point, so the
+task cannot be cancelled through Tokio's public API.
+
 Tokio currently provides no public `Handle` capability query for the time
 driver. It reports a disabled driver by panicking during future-sleep creation.
 `TokioTimer` uses `catch_unwind` to convert that registration failure into

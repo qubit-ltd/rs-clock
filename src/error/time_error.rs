@@ -80,7 +80,7 @@ pub enum TimeError {
         /// Earlier elapsed duration requested by the caller.
         requested_elapsed: Duration,
     },
-    /// Duration was requested from an earlier instant to the current one.
+    /// The supplied earlier instant is later than the receiving current instant.
     #[error(
         "instant at {current_elapsed:?} cannot be earlier than supplied instant \
          at {earlier_elapsed:?}"

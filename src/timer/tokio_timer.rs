@@ -77,6 +77,24 @@ pub(crate) fn take_tokio_timer_sleep_poll_panic() -> bool {
 /// A deadline already due when `at` or `after` registers completes immediately
 /// without requiring a Tokio time driver.
 ///
+/// # Tokio 1.54.2 limits
+///
+/// A single relative duration greater than `Duration::from_millis(u64::MAX - 2)`
+/// (about 584 million years) is rejected by `at` or `after` at registration
+/// with [`TimeError::InstantOverflow`], starting at one nanosecond above that
+/// limit. This avoids Tokio's time-wheel saturation causing that sleep to
+/// complete early. Durations through `i64::MAX + 1ms` and up to the safe limit
+/// remain schedulable, subject to native `Instant` conversion and its
+/// additional 999,999-nanosecond rounding check on platforms with a narrower
+/// range. Tokio does not expose the time driver's start instant, so cumulative
+/// ticks can still saturate if paused virtual time is advanced near `u64::MAX`
+/// milliseconds before another timer is registered.
+///
+/// With `tokio_unstable`, a user `on_task_spawn` hook that re-enters the timer
+/// and panics during lazy liveness initialization can leave the liveness
+/// sentinel task unscheduled. Tokio has not returned its `JoinHandle` yet, so
+/// the task cannot be cancelled through Tokio's public API.
+///
 /// # Examples
 ///
 /// ```

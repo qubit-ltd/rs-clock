@@ -124,18 +124,23 @@ qubit-clock = { version = "0.14", features = ["tokio"] }
 
 ## 已知问题
 
-当前有两个 Tokio 边界问题保留了集成测试复现。测试带有 `#[ignore]`，普通测试命令和
-CI 不会执行；只有显式传入 `--ignored` 才会运行。它们是在当前锁定的 Tokio 1.54.2
-上观察到的复现，底层行为未变化前，手动运行会按预期失败。
+Tokio 1.54.2 的 liveness 边界问题保留了一个集成测试复现。测试带有 `#[ignore]`，普通
+测试命令和 CI 不会执行；只有显式传入 `--ignored` 才会运行。单次截止时间的时间轮饱和
+路径已在登记时拒绝，但下文所述的累计 tick 饱和边界仍可能发生。
 
 - **spawn hook panic 可能遗留 liveness task。** 启用 `tokio_unstable` 后，如果同步执行的
   `on_task_spawn` hook 重入定时器并 panic 一次，计时器 Future 仍可完成，但释放最后一个
   定时器和使用者后，Tokio 中仍残留一个 task。此时 Tokio 尚未返回 `JoinHandle`，
   `qubit-clock` 无法通过公开 API 取消它。
-- **极端截止时间可能提前完成。** Tokio 会把超出 driver 安全范围的截止时间 tick 饱和到
-  上限。将暂停时间推进到该 tick 后，原生 sleep 可能已经 Ready，而逻辑截止时间仍在未来。
+- **累计极端截止时间仍可能饱和。** 单次相对时长超过
+  `Duration::from_millis(u64::MAX - 2)`（约 5.84 亿年，从 +1ns 起即超限）时，
+  `TokioTimer::at` 和 `after` 会在登记时返回 `TimeError::InstantOverflow`。这避免单次休眠
+  因时间轮饱和而提前完成，并保留 `i64::MAX + 1ms` 及安全上限以内的正常调度。原生
+  `Instant` 转换和额外的 999,999ns 舍入检查仍可能在范围较窄的平台上溢出。由于 Tokio
+  不公开时间驱动启动时刻，如果先在暂停虚拟时间下将累计时间推进到接近 `u64::MAX` 毫秒，
+  再登记新定时器，内部累计 tick 仍可能饱和。
 
-可单独运行任一复现：
+可单独运行 liveness 问题复现，或单次截止时间登记边界的回归测试：
 
 ```bash
 RUSTFLAGS="--cfg tokio_unstable" cargo +1.100.1 test --locked --features tokio --test timer_tests test_tokio_runtime_liveness_orphans_task_after_spawn_hook_unwind -- --ignored --nocapture

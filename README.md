@@ -137,10 +137,11 @@ waiting algorithm.
 
 ## Known Issues
 
-Two Tokio edge cases are reproduced by ignored integration tests. They are not
-executed by the normal test commands or CI; pass `--ignored` to run them
-manually. Both reproduce against the currently locked Tokio 1.54.2 and are
-expected to fail while the underlying behavior remains unchanged.
+Tokio 1.54.2 has a liveness edge case reproduced by an ignored integration
+test. It is not executed by normal test commands or CI; pass `--ignored` to run
+it manually. The separate single-deadline time-wheel saturation path is
+rejected at registration, while the cumulative tick saturation boundary
+described below remains possible.
 
 - **A spawn-hook panic can leave a liveness task behind.** With
   `tokio_unstable`, a synchronous `on_task_spawn` hook re-enters the timer and
@@ -148,12 +149,20 @@ expected to fail while the underlying behavior remains unchanged.
   timer and consumer leaves one Tokio task alive. Tokio has not returned a
   `JoinHandle` at that point, so `qubit-clock` cannot abort that task through
   the public API.
-- **An extreme deadline can complete early.** Tokio saturates its internal tick
-  for deadlines beyond the driver's safe range. Advancing paused time to that
-  tick can make the native sleep ready while the logical deadline is still in
-  the future.
+- **Cumulative extreme deadlines can still saturate.** A single relative
+  duration greater than `Duration::from_millis(u64::MAX - 2)` (about 584
+  million years, with +1ns already over the limit) is rejected by
+  `TokioTimer::at` and `after` at registration with `TimeError::InstantOverflow`.
+  This prevents a single sleep from completing early due to time-wheel
+  saturation, while preserving schedules through `i64::MAX + 1ms` and within
+  the safe limit. Native `Instant` conversion and the additional 999,999ns
+  rounding check can still overflow on narrower platforms. Since Tokio does
+  not expose the time driver's start instant, cumulative internal ticks may
+  still saturate if paused virtual time is advanced near `u64::MAX` milliseconds
+  before registering another timer.
 
-Run either reproduction explicitly:
+Run the liveness reproduction or the single-deadline registration regression
+explicitly:
 
 ```bash
 RUSTFLAGS="--cfg tokio_unstable" cargo +1.100.1 test --locked --features tokio --test timer_tests test_tokio_runtime_liveness_orphans_task_after_spawn_hook_unwind -- --ignored --nocapture

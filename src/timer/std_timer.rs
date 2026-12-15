@@ -58,6 +58,10 @@ impl StdTimer {
     /// # Returns
     ///
     /// A timer with a fresh clock domain and the process-wide scheduler.
+    ///
+    /// # Panics
+    ///
+    /// Panics if all process-wide clock-domain identifiers are exhausted.
     #[inline]
     pub fn new() -> Self {
         let clock = StdMonotonicClock::new();

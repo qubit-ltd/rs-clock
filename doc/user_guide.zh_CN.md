@@ -220,6 +220,18 @@ Future 首次轮询时才向上取整原生休眠截止时间，但仍使用已�
 时刻转换以及 Tokio 首次轮询所需的额外舍入余量都可能在登记阶段返回
 `TimeError::InstantOverflow`。
 
+在 Tokio 1.54.2 中，若单次相对时长超过
+`Duration::from_millis(u64::MAX - 2)`（约 5.84 亿年），`TokioTimer::at` 和
+`after` 会在登记时返回 `TimeError::InstantOverflow`；从超出 1ns 起即拒绝。这可以避免
+时间轮对单个截止时间饱和后导致休眠提前完成。在安全上限以内（包括 `i64::MAX + 1ms`）的
+时长仍可正常调度，但仍受原生 `Instant` 范围限制；在范围较窄的平台上，额外的
+999,999ns 舍入也会经过溢出检查。Tokio 不公开时间驱动的启动时刻，因此如果先在暂停虚拟
+时间下将累计时间推进到接近 `u64::MAX` 毫秒，再登记定时器，累计 tick 仍可能饱和。
+
+启用 `tokio_unstable` 时，如果用户的 `on_task_spawn` hook 在懒加载 liveness 期间重入定时器
+并 panic，liveness 哨兵任务可能遗留为未调度状态。Tokio 此时尚未返回 `JoinHandle`，因此
+无法通过 Tokio 公开 API 取消该任务。
+
 Tokio 当前没有公开 API 可查询 `Handle` 是否带有时间驱动；它会在创建未来的
 `Sleep` 时通过 panic 报告未启用状态。允许栈展开时，`TokioTimer` 通过
 `catch_unwind` 将该登记失败转换为 `TimeDriverDisabled`，但进程的 panic hook 会先运行，
