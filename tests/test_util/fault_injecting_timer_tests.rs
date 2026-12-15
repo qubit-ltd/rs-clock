@@ -175,3 +175,17 @@ fn test_fault_injecting_timer_is_send_and_sync() {
 
     assert_send_sync::<FaultInjectingTimer>();
 }
+
+#[test]
+fn test_fault_injecting_timer_debug_includes_fields_without_formatting_factory() {
+    let timer = FaultInjectingTimer::new(TimerFailurePoint::Completion, || {
+        panic!("Debug must not invoke or format the error factory")
+    });
+    let debug = format!("{timer:?}");
+
+    assert!(debug.starts_with("FaultInjectingTimer {"));
+    assert!(debug.contains("clock:"));
+    assert!(debug.contains("failure_point: Completion"));
+    assert!(debug.contains("registration_count: 0"));
+    assert!(debug.contains(".."));
+}
