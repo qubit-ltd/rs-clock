@@ -85,7 +85,8 @@ fn test_tokio_runtime_shutdown_state_notifies_all_pending_deadlines() {
     }
 }
 
-/// Verifies a completed future unregisters while pending futures remain wakeable.
+/// Verifies a completed future unregisters while pending futures remain
+/// wakeable.
 #[test]
 fn test_tokio_runtime_shutdown_does_not_wake_completed_future() {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -94,16 +95,8 @@ fn test_tokio_runtime_shutdown_does_not_wake_completed_future() {
         .build()
         .expect("retained runtime should build");
     let timer = TokioTimer::from_handle(runtime.handle().clone());
-    let mut completed = Box::pin(
-        timer
-            .after(Duration::from_secs(1))
-            .expect("deadline should register"),
-    );
-    let mut pending = Box::pin(
-        timer
-            .after(Duration::from_secs(60))
-            .expect("deadline should register"),
-    );
+    let mut completed = std::pin::pin!(timer.after(Duration::from_secs(1)).expect("deadline should register"));
+    let mut pending = std::pin::pin!(timer.after(Duration::from_secs(60)).expect("deadline should register"));
     let completed_counter = Arc::new(WakeCounter(AtomicUsize::new(0)));
     let pending_counter = Arc::new(WakeCounter(AtomicUsize::new(0)));
     let completed_waker = Waker::from(Arc::clone(&completed_counter));

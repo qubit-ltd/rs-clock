@@ -48,9 +48,13 @@ struct ThreadUnparker(thread::Thread);
 
 #[cfg(coverage)]
 impl Wake for ThreadUnparker {
-    fn wake(self: Arc<Self>) { self.0.unpark(); }
+    fn wake(self: Arc<Self>) {
+        self.0.unpark();
+    }
 
-    fn wake_by_ref(self: &Arc<Self>) { self.0.unpark(); }
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.0.unpark();
+    }
 }
 
 #[cfg(coverage)]

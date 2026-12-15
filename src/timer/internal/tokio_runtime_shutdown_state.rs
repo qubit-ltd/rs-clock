@@ -54,7 +54,9 @@ impl TokioRuntimeShutdownState {
         if registrations.closed {
             return true;
         }
-        if let Some(id) = id && let Some(registered) = registrations.wakers.get_mut(id) {
+        if let Some(id) = id
+            && let Some(registered) = registrations.wakers.get_mut(id)
+        {
             if !registered.will_wake(waker) {
                 let old_waker = std::mem::replace(registered, replacement);
                 drop(registrations);

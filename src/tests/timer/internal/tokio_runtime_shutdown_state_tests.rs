@@ -175,14 +175,14 @@ fn test_timer_future_shutdown_wakes_across_two_runtimes() {
 
     drop(runtime_b);
 
-    assert_eq!(
-        native_time_before_shutdown,
-        {
-            let _entered = runtime_a.enter();
-            tokio::time::Instant::now()
-        },
+    assert_eq!(native_time_before_shutdown, {
+        let _entered = runtime_a.enter();
+        tokio::time::Instant::now()
+    },);
+    assert!(
+        counter.0.load(Ordering::SeqCst) > 0,
+        "B shutdown must wake the timer future"
     );
-    assert!(counter.0.load(Ordering::SeqCst) > 0, "B shutdown must wake the timer future");
     let result = {
         let _entered = runtime_a.enter();
         Pin::as_mut(&mut future).poll(&mut context)

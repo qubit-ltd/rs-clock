@@ -45,7 +45,10 @@ fn test_time_error_other_variants_display() {
         "instant at 1s cannot be earlier than supplied instant at 2s",
         error.to_string(),
     );
-    let TimeError::InvalidInstantOrder { current_elapsed, earlier_elapsed } = error
+    let TimeError::InvalidInstantOrder {
+        current_elapsed,
+        earlier_elapsed,
+    } = error
     else {
         panic!("reverse duration_since should report InvalidInstantOrder");
     };
