@@ -163,6 +163,11 @@ fn test_timer_future_shutdown_wakes_across_two_runtimes() {
         let _entered = runtime_a.enter();
         assert!(matches!(Pin::as_mut(&mut future).poll(&mut context), Poll::Pending));
     }
+    assert_eq!(
+        0,
+        counter.0.load(Ordering::SeqCst),
+        "pending poll must not wake the task"
+    );
     let native_time_before_shutdown = {
         let _entered = runtime_a.enter();
         tokio::time::Instant::now()
