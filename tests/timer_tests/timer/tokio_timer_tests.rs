@@ -108,6 +108,29 @@ async fn test_tokio_timer_first_poll_waits_for_rounded_native_tick() {
     assert!(matches!(poll_once(future.as_mut()), Poll::Ready(Ok(()))));
 }
 
+/// Reproduces Tokio's saturated tick completing a later logical deadline early.
+#[tokio::test(start_paused = true)]
+#[ignore = "known Tokio tick saturation issue; run explicitly to reproduce"]
+async fn test_tokio_timer_does_not_fire_before_saturated_deadline() {
+    let timer = TokioTimer::current();
+    let now = tokio::time::Instant::now();
+    let tick_limit_ms = u64::MAX - 2;
+    let duration = Duration::from_millis(u64::MAX);
+    let logical_deadline = now + duration;
+    let mut future = timer.after(duration).expect("deadline should be representable");
+
+    tokio::time::advance(Duration::from_millis(tick_limit_ms)).await;
+
+    assert!(
+        tokio::time::Instant::now() < logical_deadline,
+        "the virtual clock must still be before the logical deadline",
+    );
+    assert!(
+        matches!(poll_once(future.as_mut()), Poll::Pending),
+        "a saturated Tokio tick must not complete the later logical deadline",
+    );
+}
+
 /// Polls one timer future without allowing the executor to advance time.
 fn poll_once<F>(future: std::pin::Pin<&mut F>) -> Poll<F::Output>
 where
