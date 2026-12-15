@@ -84,3 +84,65 @@ fn test_tokio_runtime_shutdown_state_notifies_all_pending_deadlines() {
         ));
     }
 }
+
+/// Verifies a completed future unregisters while pending futures remain wakeable.
+#[test]
+fn test_tokio_runtime_shutdown_does_not_wake_completed_future() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .start_paused(true)
+        .build()
+        .expect("retained runtime should build");
+    let timer = TokioTimer::from_handle(runtime.handle().clone());
+    let mut completed = Box::pin(
+        timer
+            .after(Duration::from_secs(1))
+            .expect("deadline should register"),
+    );
+    let mut pending = Box::pin(
+        timer
+            .after(Duration::from_secs(60))
+            .expect("deadline should register"),
+    );
+    let completed_counter = Arc::new(WakeCounter(AtomicUsize::new(0)));
+    let pending_counter = Arc::new(WakeCounter(AtomicUsize::new(0)));
+    let completed_waker = Waker::from(Arc::clone(&completed_counter));
+    let pending_waker = Waker::from(Arc::clone(&pending_counter));
+    let mut completed_context = Context::from_waker(&completed_waker);
+    let mut pending_context = Context::from_waker(&pending_waker);
+
+    {
+        let _entered = runtime.enter();
+        assert!(matches!(completed.as_mut().poll(&mut completed_context), Poll::Pending));
+        assert!(matches!(pending.as_mut().poll(&mut pending_context), Poll::Pending));
+    }
+    runtime.block_on(tokio::time::advance(Duration::from_secs(1)));
+    {
+        let _entered = runtime.enter();
+        assert!(matches!(
+            completed.as_mut().poll(&mut completed_context),
+            Poll::Ready(Ok(()))
+        ));
+    }
+    let completed_wakes_before_shutdown = completed_counter.0.load(Ordering::SeqCst);
+
+    drop(runtime);
+
+    assert_eq!(
+        completed_wakes_before_shutdown,
+        completed_counter.0.load(Ordering::SeqCst)
+    );
+    assert!(pending_counter.0.load(Ordering::SeqCst) > 0);
+    let error = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .expect("polling runtime should build")
+        .block_on(pending)
+        .expect_err("pending deadline should report shutdown");
+    assert!(matches!(
+        error,
+        TimeError::TimerUnavailable {
+            source: TimerUnavailableError::RuntimeShuttingDown,
+        },
+    ));
+}

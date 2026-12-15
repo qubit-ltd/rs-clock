@@ -7,6 +7,7 @@
 // =============================================================================
 //! Defines the synchronized registry of Tokio shutdown observers.
 
+use std::collections::HashMap;
 use std::task::Waker;
 
 /// Wakers awaiting shutdown and their registration identity source.
@@ -17,5 +18,5 @@ pub(crate) struct TokioRuntimeShutdownRegistrations {
     /// Next unique registration identifier.
     pub(crate) next_id: u64,
     /// Current task wakers.
-    pub(crate) wakers: Vec<(u64, Waker)>,
+    pub(crate) wakers: HashMap<u64, Waker>,
 }
