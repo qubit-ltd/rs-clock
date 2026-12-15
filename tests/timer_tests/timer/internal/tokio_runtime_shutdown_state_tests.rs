@@ -52,15 +52,21 @@ fn test_tokio_runtime_shutdown_state_notifies_all_pending_deadlines() {
         (runtime, futures)
     };
 
-    let wake_counter = Arc::new(WakeCounter(AtomicUsize::new(0)));
-    let waker = Waker::from(Arc::clone(&wake_counter));
-    let mut context = Context::from_waker(&waker);
-    assert!(matches!(Pin::as_mut(&mut futures[0]).poll(&mut context), Poll::Pending));
+    let wake_counters = (0..DEADLINE_COUNT)
+        .map(|_| Arc::new(WakeCounter(AtomicUsize::new(0))))
+        .collect::<Vec<_>>();
+    for (future, wake_counter) in futures.iter_mut().zip(&wake_counters) {
+        let waker = Waker::from(Arc::clone(wake_counter));
+        let mut context = Context::from_waker(&waker);
+        assert!(matches!(Pin::as_mut(future).poll(&mut context), Poll::Pending));
+    }
     drop(runtime);
-    assert!(
-        wake_counter.0.load(Ordering::SeqCst) > 0,
-        "shutdown must wake a previously pending observer"
-    );
+    for (index, wake_counter) in wake_counters.iter().enumerate() {
+        assert!(
+            wake_counter.0.load(Ordering::SeqCst) > 0,
+            "shutdown must wake pending observer {index}"
+        );
+    }
 
     for future in futures {
         let error = tokio::runtime::Builder::new_current_thread()
