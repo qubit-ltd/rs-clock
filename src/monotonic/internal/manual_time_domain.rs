@@ -247,6 +247,9 @@ impl ManualTimeDomain {
         if count >= expected_count {
             return true;
         }
+        if real_timeout.is_zero() {
+            return false;
+        }
         let Some(real_deadline) = Instant::now().checked_add(real_timeout) else {
             return false;
         };
@@ -255,6 +258,12 @@ impl ManualTimeDomain {
         };
         loop {
             let remaining = real_deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                let removed_waker = state.waiters.unregister_observer(observer_id);
+                drop(state);
+                drop(removed_waker);
+                return false;
+            }
             let (next_state, wait_result) = self
                 .waiters_changed
                 .wait_timeout(state, remaining)
