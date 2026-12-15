@@ -528,7 +528,10 @@ fn test_manual_monotonic_clock_wait_for_waiters_times_out_during_churn() {
     worker.join().expect("waiter churn thread should finish");
 
     assert!(!reached);
-    assert!(elapsed < Duration::from_secs(2), "wait exceeded its real-time guard: {elapsed:?}");
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "wait exceeded its real-time guard: {elapsed:?}"
+    );
     assert_eq!(0, clock.pending_waiters());
 }
 

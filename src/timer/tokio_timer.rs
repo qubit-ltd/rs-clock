@@ -79,8 +79,8 @@ pub(crate) fn take_tokio_timer_sleep_poll_panic() -> bool {
 ///
 /// # Tokio 1.54.2 limits
 ///
-/// A single relative duration greater than `Duration::from_millis(u64::MAX - 2)`
-/// (about 584 million years) is rejected by `at` or `after` at registration
+/// A single relative duration greater than `Duration::from_millis(u64::MAX -
+/// 2)` (about 584 million years) is rejected by `at` or `after` at registration
 /// with [`TimeError::InstantOverflow`], starting at one nanosecond above that
 /// limit. This avoids Tokio's time-wheel saturation causing that sleep to
 /// complete early. Durations through `i64::MAX + 1ms` and up to the safe limit
