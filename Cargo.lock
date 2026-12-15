@@ -174,9 +174,9 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "generator"
-version = "0.8.14"
+version = "0.8.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f4c75492d92a9ef4d26223a3d35070a9a652e5ad0c8bec7af0fdea63797c344"
+checksum = "aa83ebf2cebe8c974e052e120d354ccfd167556e0530602579f1ade5c2fae4b9"
 dependencies = [
  "libc",
  "log",
@@ -325,6 +325,8 @@ dependencies = [
 [[package]]
 name = "qubit-atomic"
 version = "0.19.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a8ae637ccfde72033dcc98ac8545f405e7bbe24ce77932aa07acb737d6973a31"
 dependencies = [
  "arc-swap",
  "portable-atomic",
@@ -333,6 +335,8 @@ dependencies = [
 [[package]]
 name = "qubit-atomic-loom"
 version = "0.19.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9b569ab179554c435849bca10ad25589842130bcf194a310398195268b20721"
 dependencies = [
  "loom",
  "qubit-atomic",
