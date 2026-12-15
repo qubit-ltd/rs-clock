@@ -8,14 +8,14 @@
 
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
 use std::task::Waker;
 use std::time::Duration;
 
+use qubit_atomic::RmwOrder;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_clock::TimeError;
 use qubit_clock::Timer;
 use qubit_clock::TimerUnavailableError;
@@ -31,7 +31,7 @@ impl Wake for WakeCounter {
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        self.0.fetch_add(1, Ordering::SeqCst);
+        self.0.rmw(RmwOrder::SeqCst).fetch_inc();
     }
 }
 
@@ -64,7 +64,7 @@ fn test_tokio_runtime_shutdown_state_notifies_all_pending_deadlines() {
     drop(runtime);
     for (index, wake_counter) in wake_counters.iter().enumerate() {
         assert!(
-            wake_counter.0.load(Ordering::SeqCst) > 0,
+            wake_counter.0.load_seq_cst() > 0,
             "shutdown must wake pending observer {index}"
         );
     }
@@ -117,15 +117,12 @@ fn test_tokio_runtime_shutdown_does_not_wake_completed_future() {
             Poll::Ready(Ok(()))
         ));
     }
-    let completed_wakes_before_shutdown = completed_counter.0.load(Ordering::SeqCst);
+    let completed_wakes_before_shutdown = completed_counter.0.load_seq_cst();
 
     drop(runtime);
 
-    assert_eq!(
-        completed_wakes_before_shutdown,
-        completed_counter.0.load(Ordering::SeqCst)
-    );
-    assert!(pending_counter.0.load(Ordering::SeqCst) > 0);
+    assert_eq!(completed_wakes_before_shutdown, completed_counter.0.load_seq_cst());
+    assert!(pending_counter.0.load_seq_cst() > 0);
     let error = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
