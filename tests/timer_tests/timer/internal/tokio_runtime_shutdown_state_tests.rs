@@ -43,6 +43,7 @@ fn test_tokio_runtime_shutdown_state_notifies_all_pending_deadlines() {
     let (runtime, mut futures) = {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_time()
+            .start_paused(true)
             .build()
             .expect("retained runtime should build");
         let timer = TokioTimer::from_handle(runtime.handle().clone());
