@@ -163,10 +163,26 @@ impl StdTimerSchedulerState {
     #[must_use]
     #[inline]
     pub(super) fn mark_worker_started(&mut self) -> u64 {
-        self.worker_generation = self.worker_generation.wrapping_add(1);
-        assert_ne!(self.worker_generation, 0, "standard Timer worker generations exhausted",);
+        self.worker_generation = self
+            .worker_generation
+            .checked_add(1)
+            .expect("standard Timer worker generations exhausted");
         self.worker_running = true;
         self.worker_generation
+    }
+
+    /// Verifies a new worker generation is available before registration
+    /// mutates indexes.
+    ///
+    /// # Panics
+    ///
+    /// Panics after every nonzero worker generation has been allocated.
+    #[inline]
+    pub(super) fn assert_worker_generation_available(&self) {
+        assert!(
+            self.worker_running || self.worker_generation.checked_add(1).is_some(),
+            "standard Timer worker generations exhausted",
+        );
     }
 
     /// Marks the matching scheduler worker as stopped.
@@ -226,5 +242,36 @@ impl StdTimerSchedulerState {
         assert_ne!(waiter_id, 0, "standard Timer waiter identifiers exhausted");
         self.next_waiter_id = waiter_id.wrapping_add(1);
         waiter_id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    use super::StdTimerSchedulerState;
+    use super::StdTimerWaiter;
+
+    #[test]
+    fn test_worker_generation_exhaustion_preserves_registration_state() {
+        let mut state = StdTimerSchedulerState::new();
+        let deadline = Instant::now();
+        assert_eq!(1, state.register(deadline, Arc::new(StdTimerWaiter::new())));
+        state.worker_generation = u64::MAX - 1;
+        assert_eq!(u64::MAX, state.mark_worker_started());
+        state.mark_worker_stopped(u64::MAX);
+
+        let prior_len = state.registrations.len();
+        let prior_deadline = state.next_deadline();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            state.assert_worker_generation_available();
+        }));
+
+        assert!(result.is_err());
+        assert!(!state.worker_running());
+        assert_eq!(prior_len, state.registrations.len());
+        assert_eq!(prior_deadline, state.next_deadline());
+        assert_eq!(2, state.register(deadline, Arc::new(StdTimerWaiter::new())));
     }
 }
