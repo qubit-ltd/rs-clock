@@ -135,6 +135,31 @@ libraries inject the narrow capability they need (`WallClock`, `Timer`, or
 `MonotonicClock`); their production code does not contain a separate mock
 waiting algorithm.
 
+## Known Issues
+
+Two Tokio edge cases are reproduced by ignored integration tests. They are not
+executed by the normal test commands or CI; pass `--ignored` to run them
+manually. Both reproduce against the currently locked Tokio 1.54.2 and are
+expected to fail while the underlying behavior remains unchanged.
+
+- **A spawn-hook panic can leave a liveness task behind.** With
+  `tokio_unstable`, a synchronous `on_task_spawn` hook re-enters the timer and
+  panics once. The timer futures can still complete, but releasing the final
+  timer and consumer leaves one Tokio task alive. Tokio has not returned a
+  `JoinHandle` at that point, so `qubit-clock` cannot abort that task through
+  the public API.
+- **An extreme deadline can complete early.** Tokio saturates its internal tick
+  for deadlines beyond the driver's safe range. Advancing paused time to that
+  tick can make the native sleep ready while the logical deadline is still in
+  the future.
+
+Run either reproduction explicitly:
+
+```bash
+RUSTFLAGS="--cfg tokio_unstable" cargo +1.100.1 test --locked --features tokio --test timer_tests test_tokio_runtime_liveness_orphans_task_after_spawn_hook_unwind -- --ignored --nocapture
+cargo +1.100.1 test --locked --features tokio --test timer_tests test_tokio_timer_does_not_fire_before_saturated_deadline -- --ignored --nocapture
+```
+
 ## Testing
 
 ```bash

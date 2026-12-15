@@ -122,6 +122,26 @@ qubit-clock = { version = "0.14", features = ["tokio"] }
 超时和总耗时预算。这些库按需注入 `WallClock`、`Timer` 或 `MonotonicClock`，生产代码中
 不需要另写一套模拟等待算法。
 
+## 已知问题
+
+当前有两个 Tokio 边界问题保留了集成测试复现。测试带有 `#[ignore]`，普通测试命令和
+CI 不会执行；只有显式传入 `--ignored` 才会运行。它们是在当前锁定的 Tokio 1.54.2
+上观察到的复现，底层行为未变化前，手动运行会按预期失败。
+
+- **spawn hook panic 可能遗留 liveness task。** 启用 `tokio_unstable` 后，如果同步执行的
+  `on_task_spawn` hook 重入定时器并 panic 一次，计时器 Future 仍可完成，但释放最后一个
+  定时器和使用者后，Tokio 中仍残留一个 task。此时 Tokio 尚未返回 `JoinHandle`，
+  `qubit-clock` 无法通过公开 API 取消它。
+- **极端截止时间可能提前完成。** Tokio 会把超出 driver 安全范围的截止时间 tick 饱和到
+  上限。将暂停时间推进到该 tick 后，原生 sleep 可能已经 Ready，而逻辑截止时间仍在未来。
+
+可单独运行任一复现：
+
+```bash
+RUSTFLAGS="--cfg tokio_unstable" cargo +1.100.1 test --locked --features tokio --test timer_tests test_tokio_runtime_liveness_orphans_task_after_spawn_hook_unwind -- --ignored --nocapture
+cargo +1.100.1 test --locked --features tokio --test timer_tests test_tokio_timer_does_not_fire_before_saturated_deadline -- --ignored --nocapture
+```
+
 ## 测试
 
 ```bash
