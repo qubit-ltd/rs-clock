@@ -9,9 +9,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: ${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -70,6 +67,12 @@ jobs:
         run: ./scripts/check-locked-dependencies.sh
       - name: Install cargo-llvm-cov
         run: cargo +1.100.1 install cargo-llvm-cov --version 0.9.4 --locked
+      - name: Install cargo-audit
+        run: cargo +1.100.1 install cargo-audit --version 0.22.2 --locked
+      - name: Run tokio_unstable timer tests
+        env:
+          RUSTFLAGS: --cfg tokio_unstable
+        run: cargo +1.100.1 test --locked --features tokio --test timer_tests
       - name: Check centralized infrastructure snapshot
         run: ./update-infra.sh --check
       - name: Check dependency baseline
