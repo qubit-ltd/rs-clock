@@ -205,9 +205,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 采样时钟和创建 `Sleep` 时会短暂进入保存的 Handle，不依赖调用方当前所在的运行时。
 因此，返回的定时器 Future 可以在其他线程或运行时上下文中轮询，但截止时间仍由目标
 运行时推进：只要 Future 尚未完成，目标 `Runtime` 的所有者就必须存活并持续驱动时间。
-目标运行时未启用时间驱动时，未来的截止时间返回
-`TimerUnavailableError::TimeDriverDisabled`；已经到达的截止时间会直接返回就绪
-Future，不需要时间驱动。丢弃挂起的 Future 会取消本次等待。
+在未启用时间驱动的运行时登记未来截止时间会立即失败，返回
+`TimerUnavailableError::TimeDriverDisabled`，并包装在
+`TimeError::TimerUnavailable` 中。如果计时器 Future 挂起期间运行时关闭，轮询该
+Future 会返回 `TimerUnavailableError::RuntimeShuttingDown`，同样包装在
+`TimeError::TimerUnavailable` 中。已经到达的截止时间会直接返回就绪 Future，不需要
+时间驱动。丢弃挂起的 Future 会取消本次等待。
 
 Tokio `Sleep` 的调度粒度为毫秒级，不适合高分辨率计时。`TokioTimer` 会保留完整的
 逻辑 `Duration`，但 Future 的实际完成时机仍受该粒度和平台调度延迟影响。登记时已经
@@ -219,7 +222,7 @@ Future 首次轮询时才向上取整原生休眠截止时间，但仍使用已�
 
 Tokio 当前没有公开 API 可查询 `Handle` 是否带有时间驱动；它会在创建未来的
 `Sleep` 时通过 panic 报告未启用状态。允许栈展开时，`TokioTimer` 通过
-`catch_unwind` 将其转换为 `TimeDriverDisabled`，但进程的 panic hook 会先运行，
+`catch_unwind` 将该登记失败转换为 `TimeDriverDisabled`，但进程的 panic hook 会先运行，
 仍可能记录或观察到这次 panic；使用 `panic = "abort"` 构建时则无法恢复。临时替换
 进程级全局 hook 会与应用自己的 panic 处理竞争，因此本库不会这样做。在 Tokio 当前
 公开 API 的限制下，应为注入 `TokioTimer` 的每个运行时启用时间驱动。
