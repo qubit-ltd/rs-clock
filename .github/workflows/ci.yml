@@ -25,3 +25,6 @@ jobs:
       pages: write
       id-token: write
     uses: qubit-ltd/rs-infra-ci/.github/workflows/github-ci.yml@main
+    with:
+      verify-extra-script: |
+        RUSTFLAGS="--cfg tokio_unstable" cargo test --locked --features tokio --test timer_tests
