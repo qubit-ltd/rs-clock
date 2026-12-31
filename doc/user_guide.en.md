@@ -136,7 +136,7 @@ set:
 
 ```toml
 [dependencies]
-qubit-clock = "0.14"
+qubit-clock = "^0.15"
 ```
 
 Enable `tokio` when production code needs `TokioMonotonicClock` or
@@ -144,7 +144,7 @@ Enable `tokio` when production code needs `TokioMonotonicClock` or
 
 ```toml
 [dependencies]
-qubit-clock = { version = "0.14", features = ["tokio"] }
+qubit-clock = { version = "^0.15", features = ["tokio"] }
 ```
 
 Manual clocks, manual timers, and their coordination futures are
@@ -157,7 +157,7 @@ application, add these direct dependencies to `Cargo.toml`:
 
 ```toml
 [dependencies]
-qubit-clock = "0.14"
+qubit-clock = "^0.15"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
@@ -202,7 +202,7 @@ The example is a complete `src/main.rs`. Its direct dependencies are:
 
 ```toml
 [dependencies]
-qubit-clock = { version = "0.14", features = ["tokio"] }
+qubit-clock = { version = "^0.15", features = ["tokio"] }
 tokio = { version = "1", features = ["rt", "time"] }
 ```
 
@@ -297,7 +297,7 @@ programs; for an application, use these direct dependencies:
 
 ```toml
 [dependencies]
-qubit-clock = "0.14"
+qubit-clock = "^0.15"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 

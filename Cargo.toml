@@ -1,6 +1,6 @@
 [package]
 name = "qubit-clock"
-version = "0.14.2"
+version = "0.15.0"
 edition = "2024"
 rust-version = "1.100.1"
 authors = ["Haixing Hu <starfish.hu@gmail.com>"]
@@ -66,7 +66,7 @@ loom = { version = "^0.7", optional = true }
 thiserror = "^2.0"
 tokio = { version = "^1.54", optional = true, features = ["rt", "sync", "time"] }
 pin-project-lite = { version = "^0.2", optional = true }
-qubit-collections = "^0.3"
+qubit-collections = "^0.4"
 qubit-atomic = { version = "^0.19" }
 
 [dev-dependencies]

@@ -118,14 +118,14 @@ fn main() -> Result<(), TimeError> {
 
 ```toml
 [dependencies]
-qubit-clock = "0.14"
+qubit-clock = "^0.15"
 ```
 
 生产代码需要 `TokioMonotonicClock` 或 `TokioTimer` 时启用 `tokio`：
 
 ```toml
 [dependencies]
-qubit-clock = { version = "0.14", features = ["tokio"] }
+qubit-clock = { version = "^0.15", features = ["tokio"] }
 ```
 
 手动时钟、手动定时器及其协调 Future 与执行器无关，不需要启用它。
@@ -136,7 +136,7 @@ qubit-clock = { version = "0.14", features = ["tokio"] }
 
 ```toml
 [dependencies]
-qubit-clock = "0.14"
+qubit-clock = "^0.15"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
@@ -178,7 +178,7 @@ async fn main() -> Result<(), qubit_clock::TimeError> {
 
 ```toml
 [dependencies]
-qubit-clock = { version = "0.14", features = ["tokio"] }
+qubit-clock = { version = "^0.15", features = ["tokio"] }
 tokio = { version = "1", features = ["rt", "time"] }
 ```
 
@@ -255,7 +255,7 @@ feature。本节只使用 Tokio 运行、派生和选择任务。以下示例是
 
 ```toml
 [dependencies]
-qubit-clock = "0.14"
+qubit-clock = "^0.15"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
